@@ -1,0 +1,14 @@
+{
+	"config": {
+		"default": true,
+		// Paragraphs are one line each, so diffs follow sentences, not wrapping.
+		"MD013": false,
+		// The project page holds live demos, which are HTML.
+		"MD033": false,
+		// Issue and pull request templates start without a heading.
+		"MD041": false,
+		"MD024": { "siblings_only": true }
+	},
+	"globs": ["**/*.md"],
+	"ignores": ["node_modules", "_site", "dist", ".bartleby", "test-results"]
+}

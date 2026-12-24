@@ -1,0 +1,37 @@
+# Working on Callie
+
+Callie is one custom element, `<callie-py>`, that makes the Python in a page runnable. `docs/decisions.md` says why things are the way they are. Read it before changing behavior.
+
+## Commands
+
+```sh
+npm ci
+npm run check          # types, Biome, and markdownlint
+npm run format         # fix what those can fix
+npm test               # build, then unit tests
+npm run test:browser   # build, then browser tests in Chromium
+npm run test:packed    # install the packed package in a scratch project
+npm run dev            # build, then serve on http://localhost:4173/
+npm run site           # build the project page into _site/
+npm run generate       # copy values from Bartleby and Pyodide again, after updating either
+```
+
+Set `CALLIE_BROWSERS=chromium,firefox,webkit` to run the browser tests in more than one browser.
+
+## Where things are
+
+- `src/element.ts` is the block: its controls, sessions, and messages. `src/output.ts` shows what a run produces.
+- `src/runtimes/types.ts` is the interface between a block and whatever runs its Python. `pyodide.ts` and `jupyter.ts` implement it.
+- `src/python/runner.py` runs a reader's code in both. It's plain Python with no dependencies.
+- `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.
+- `src/*.generated.ts` files come from `scripts/generate.ts`. Don't edit them.
+
+## Rules
+
+- Output is text. Never pass a reader's output to `innerHTML`. A test checks.
+- `dist/callie.js` stays under 15 KB gzipped. Anything bigger loads later, with `import()`. A test checks.
+- Every color, font, size, and radius is a `--callie-*` property. Never read a generic name such as `--accent`, because other design systems use it in other formats.
+- Tab always moves to the next control, even in the editor.
+- Test behavior in a real browser. Don't skip or loosen a test to make it pass.
+- Commit subjects follow Conventional Commits, on one line, with no body.
+- Docs use US English, sentence-case headings, plain words, and no emoji.

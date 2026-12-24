@@ -1,0 +1,76 @@
+{
+	"name": "@codesue/callie",
+	"version": "0.1.0-dev.0",
+	"description": "Runnable Python code blocks for any web page.",
+	"keywords": [
+		"python",
+		"pyodide",
+		"web-component",
+		"custom-element",
+		"jupyter",
+		"binder"
+	],
+	"author": "Suzen Fylke (https://suzenfylke.com)",
+	"license": "UNLICENSED",
+	"homepage": "https://codesue.github.io/callie/",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/codesue/callie.git"
+	},
+	"bugs": "https://github.com/codesue/callie/issues",
+	"type": "module",
+	"main": "./dist/callie.js",
+	"types": "./dist/callie.d.ts",
+	"jsdelivr": "./dist/callie.js",
+	"unpkg": "./dist/callie.js",
+	"exports": {
+		".": {
+			"types": "./dist/callie.d.ts",
+			"default": "./dist/callie.js"
+		},
+		"./callie.js": "./dist/callie.js",
+		"./bartleby.css": "./dist/bartleby.css",
+		"./package.json": "./package.json"
+	},
+	"sideEffects": true,
+	"files": [
+		"dist"
+	],
+	"engines": {
+		"node": ">=24"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "node scripts/build.ts",
+		"check": "tsc --noEmit && biome check && markdownlint-cli2",
+		"format": "biome check --write && markdownlint-cli2 --fix",
+		"generate": "node scripts/generate.ts",
+		"dev": "npm run build && node scripts/serve.ts",
+		"site": "npm run build && node scripts/site.ts && html-validate _site/index.html",
+		"test": "npm run build && vitest run",
+		"test:browser": "npm run build && playwright test",
+		"test:packed": "npm run build && node scripts/test-packed.ts",
+		"prepack": "npm run build"
+	},
+	"devDependencies": {
+		"@axe-core/playwright": "4.14.1",
+		"@biomejs/biome": "2.6.12",
+		"@codemirror/commands": "6.11.2",
+		"@codemirror/lang-python": "6.2.1",
+		"@codemirror/language": "6.13.1",
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.44.5",
+		"@codesue/bartleby": "0.2.0",
+		"@lezer/highlight": "1.2.5",
+		"@playwright/test": "1.63.0",
+		"@types/node": "24.19.5",
+		"esbuild": "0.28.2",
+		"html-validate": "11.30.0",
+		"markdownlint-cli2": "0.25.0",
+		"pyodide": "314.0.8",
+		"typescript": "7.1.2",
+		"vitest": "5.1.2"
+	}
+}

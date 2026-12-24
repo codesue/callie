@@ -1,0 +1,36 @@
+/*
+ * Optional. Makes <callie-py> follow a Bartleby page as it is right now: its
+ * accent, its theme, and any design values the page has changed.
+ * Load it after bartleby.css.
+ */
+
+callie-py {
+	display: block;
+	--callie-accent: var(--accent);
+	--callie-accent-soft: var(--accent-soft);
+	--callie-accent-ink: var(--accent-ink);
+	--callie-paper: var(--paper);
+	--callie-surface: var(--surface);
+	--callie-rule: var(--rule);
+	--callie-ink: var(--ink);
+	--callie-ink-muted: var(--ink-muted);
+	--callie-error: var(--coral);
+	--callie-font-body: var(--font-body);
+	--callie-font-code: var(--font-mono);
+	--callie-text-code: var(--text-code);
+	--callie-text-small: var(--text-small);
+	--callie-leading-code: var(--leading-code);
+	--callie-leading-small: var(--leading-small);
+	--callie-space: var(--space-4);
+	--callie-radius: var(--radius-md);
+	--callie-radius-control: var(--radius-md);
+	--callie-radius-figure: var(--radius-sm);
+}
+
+/* Without JavaScript, saved output reads as output: no panel, just a rule beside it. */
+callie-py:not(:defined) > pre[slot="output"] {
+	padding-block: 0;
+	background: none;
+	border-width: 0 0 0 1px;
+	border-radius: 0;
+}

@@ -1,0 +1,227 @@
+/*
+ * The Bartleby look: one quiet panel on the page's paper. Every value a page
+ * might want to change is a --callie-* property. The --_ names hold the
+ * defaults, which scripts/generate.ts reads from bartleby.css.
+ */
+
+:host {
+	--_accent: var(--callie-accent, var(--bartleby-teal));
+	--_ink: var(--callie-ink, var(--bartleby-ink));
+	--_muted: var(--callie-ink-muted, var(--bartleby-ink-muted));
+	--_comment: var(--_muted);
+	--_paper: var(--callie-paper, var(--bartleby-paper));
+	--_surface: var(--callie-surface, var(--bartleby-surface));
+	--_rule: var(--callie-border-width, 1px) solid
+		var(--callie-rule, var(--bartleby-rule));
+	--_radius: var(--callie-radius, var(--bartleby-radius-md));
+	--_small: var(--callie-text-small, var(--bartleby-text-small));
+	--_space: var(--callie-space, var(--bartleby-space-4));
+
+	margin-block: var(--callie-margin, 1.5rem);
+	color: var(--_ink);
+	font-family: var(--callie-font-body, var(--bartleby-font-body));
+	font-size: var(--_small);
+	font-weight: 400;
+	line-height: var(--callie-leading-small, var(--bartleby-leading-small));
+	letter-spacing: normal;
+}
+
+.block {
+	background: var(--_surface);
+	border: var(--_rule);
+	border-radius: var(--_radius);
+}
+
+.block:has(.input:focus-visible, .cm-focused) {
+	outline: 2px solid var(--callie-focus, var(--_accent));
+	outline-offset: 2px;
+}
+
+.about {
+	padding: var(--bartleby-space-3) var(--_space) 0;
+	color: var(--_muted);
+}
+
+.code {
+	padding: var(--_space) var(--_space) var(--bartleby-space-3);
+	color: var(--callie-code-ink, var(--_ink));
+	background: var(--callie-code-background, transparent);
+	border-start-start-radius: calc(var(--_radius) - 1px);
+	border-start-end-radius: calc(var(--_radius) - 1px);
+	font-family: var(--callie-font-code, var(--bartleby-font-mono));
+	font-size: var(--callie-text-code, var(--bartleby-text-code));
+	line-height: var(--callie-leading-code, var(--bartleby-leading-code));
+}
+
+.about ~ .code {
+	padding-block-start: var(--bartleby-space-2);
+}
+
+.input {
+	caret-color: var(--callie-code-ink, var(--_ink));
+}
+
+.input::selection {
+	background: var(
+		--callie-selection,
+		color-mix(
+			in srgb,
+			var(--callie-accent-soft, var(--bartleby-teal-soft)) 40%,
+			transparent
+		)
+	);
+}
+
+.toolbar {
+	padding: 0 var(--_space) var(--bartleby-space-3);
+	background: var(--callie-toolbar-background, transparent);
+}
+
+button {
+	min-block-size: var(--callie-control-size, var(--bartleby-control-size));
+	padding: 0 var(--bartleby-space-2);
+	color: var(--callie-button-ink, var(--_muted));
+	background: var(--callie-button-background, transparent);
+	border: var(--callie-border-width, 1px) solid transparent;
+	border-radius: var(--callie-radius-control, var(--bartleby-radius-md));
+	font: inherit;
+	cursor: pointer;
+}
+
+button:hover {
+	color: var(--callie-button-ink-hover, var(--_ink));
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+
+.run {
+	min-inline-size: 4.5rem;
+	padding: 0 var(--_space);
+	color: var(
+		--callie-run-ink,
+		var(--callie-accent-ink, var(--bartleby-accent-ink))
+	);
+	background: var(
+		--callie-run-background,
+		var(--callie-accent-soft, var(--bartleby-teal-soft))
+	);
+}
+
+.run:hover {
+	color: var(
+		--callie-run-ink,
+		var(--callie-accent-ink, var(--bartleby-accent-ink))
+	);
+	text-decoration: none;
+	filter: brightness(1.05);
+}
+
+/* Stop is quieter than Run: it's there when it's needed. */
+.stop,
+.stop:hover {
+	color: var(--callie-stop-ink, var(--_ink));
+	background: var(--callie-stop-background, var(--_paper));
+	border-color: var(--callie-rule, var(--bartleby-rule));
+}
+
+:focus-visible:not(.input) {
+	outline: 2px solid var(--callie-focus, var(--_accent));
+	outline-offset: 2px;
+}
+
+.status {
+	color: var(--_muted);
+}
+
+kbd {
+	font: inherit;
+}
+
+.progress {
+	appearance: none;
+	block-size: 4px;
+	overflow: hidden;
+	background: var(--callie-rule, var(--bartleby-rule));
+	border: 0;
+	border-radius: 2px;
+}
+
+.progress::-webkit-progress-bar {
+	background: transparent;
+}
+
+.progress::-webkit-progress-value {
+	background: var(--callie-accent-soft, var(--bartleby-teal-soft));
+}
+
+.progress::-moz-progress-bar {
+	background: var(--callie-accent-soft, var(--bartleby-teal-soft));
+}
+
+.ask {
+	padding: var(--bartleby-space-3) var(--_space);
+	border-block-start: var(--_rule);
+}
+
+.ask input {
+	min-block-size: var(--callie-control-size, var(--bartleby-control-size));
+	inline-size: 100%;
+	max-inline-size: 24rem;
+	padding: 0 var(--bartleby-space-3);
+	color: var(--_ink);
+	background: var(--_paper);
+	border: var(--_rule);
+	border-radius: var(--callie-radius-control, var(--bartleby-radius-sm));
+	font: inherit;
+	font-size: max(1rem, 16px);
+}
+
+.output {
+	padding: var(--bartleby-space-3) var(--_space) var(--_space);
+	color: var(--callie-output-ink, var(--_ink));
+	background: var(--callie-output-background, transparent);
+	border-block-start: var(--_rule);
+	border-end-start-radius: calc(var(--_radius) - 1px);
+	border-end-end-radius: calc(var(--_radius) - 1px);
+}
+
+.output:focus-visible {
+	outline-offset: -2px;
+}
+
+.output pre {
+	font-family: var(--callie-font-code, var(--bartleby-font-mono));
+	font-size: var(
+		--callie-text-output,
+		var(--callie-text-code, var(--bartleby-text-code))
+	);
+	line-height: var(--callie-leading-code, var(--bartleby-leading-code));
+}
+
+.output-label {
+	margin-block-end: var(--bartleby-space-1);
+	color: var(--_muted);
+}
+
+.output > * + * {
+	margin-block-start: var(--bartleby-space-2);
+}
+
+.output > .output-label + * {
+	margin-block-start: 0;
+}
+
+.output img,
+::slotted(img) {
+	border-radius: var(--callie-radius-figure, var(--bartleby-radius-sm));
+}
+
+.stderr,
+.traceback {
+	color: var(--callie-output-ink-muted, var(--_muted));
+}
+
+.error {
+	color: var(--callie-error, var(--bartleby-coral));
+}

@@ -1,0 +1,295 @@
+import { block, expect, open, parts, test, type } from "./helpers.ts";
+
+test("runs, runs again, takes an edit, and resets", async ({ page }) => {
+	await open(
+		page,
+		block(
+			'name = "Io"\nprint(name)\nlen(name)',
+			"",
+			'<pre slot="output"><samp>Io\n2</samp></pre>',
+		),
+	);
+	const { run, code, output, reset, stop, host } = parts(page);
+
+	await expect(output).toHaveText("Saved outputIo\n2");
+	await run.click();
+	await expect(stop).toBeVisible();
+	await expect(output).toHaveText("Io\n2");
+	await expect(run).toBeVisible();
+
+	await run.click();
+	await expect(run).toBeVisible();
+	await expect(output).toHaveText("Io\n2");
+
+	await type(page, code, 'name = "Callisto"\nprint(name)\nlen(name)');
+	await expect(host.locator(".cm-content")).toBeVisible();
+	await run.click();
+	await expect(output).toHaveText("Callisto\n8");
+
+	await reset.click();
+	await expect(output).toHaveText("Saved outputIo\n2");
+	await expect(code).toHaveText('name = "Io"print(name)len(name)');
+	await run.click();
+	await expect(output).toHaveText("Io\n2");
+});
+
+test("an isolated block starts fresh every time", async ({ page }) => {
+	await open(
+		page,
+		block("try:\n    count += 1\nexcept NameError:\n    count = 1\ncount"),
+	);
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText("1");
+	await run.click();
+	await expect(run).toBeVisible();
+	await expect(output).toHaveText("1");
+});
+
+test("shows printed HTML as text", async ({ page }) => {
+	await open(
+		page,
+		block(
+			'print("<b>hi</b>")\nprint("<img src=x onerror=alert(1)>")\n"<i>x</i>"',
+		),
+	);
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText(
+		"<b>hi</b>\n<img src=x onerror=alert(1)>\n'<i>x</i>'",
+	);
+	await expect(output.locator("b, img, i")).toHaveCount(0);
+});
+
+test("trims a traceback to the reader's code", async ({ page }) => {
+	await open(
+		page,
+		block(
+			"import json\n\ndef load(text):\n    return json.loads(text)\n\nload('{')",
+		),
+	);
+	const { run, error, spoken } = parts(page);
+	await run.click();
+	await expect(error).toContainText('File "<this block>", line 6, in <module>');
+	await expect(error).toContainText('File "<this block>", line 4, in load');
+	await expect(error).toContainText("JSONDecodeError: Expecting property name");
+	await expect(error).not.toContainText("decoder.py");
+	await expect(error).not.toContainText("callie_runner");
+	await expect(spoken).toContainText("JSONDecodeError on line 4");
+});
+
+test("stops an infinite loop, says state is lost, and runs again", async ({
+	page,
+}) => {
+	await open(
+		page,
+		block("moon = 'Io'", 'session="s"') +
+			block("print('looping')\nwhile True: pass") +
+			block("moon", 'session="s"'),
+	);
+	const [first, loop, last] = [parts(page, 0), parts(page, 1), parts(page, 2)];
+	await first.run.click();
+	await expect(first.status).toHaveText("Done, with nothing to show");
+
+	await loop.run.click();
+	await expect(loop.output).toHaveText("looping");
+	// The page still answers while Python is stuck.
+	expect(await page.evaluate(() => 1 + 1)).toBe(2);
+	await page.waitForTimeout(500);
+	await loop.stop.click();
+	await expect(loop.status).toHaveText(
+		"Stopped. Python restarted, so variables from earlier runs are gone.",
+	);
+	await expect(first.status).toHaveText(
+		"Python restarted, so this block's variables are gone",
+	);
+
+	await last.run.click();
+	await expect(last.error).toContainText("NameError");
+	await first.run.click();
+	await expect(first.status).toHaveText("Done, with nothing to show");
+	await last.run.click();
+	await expect(last.output).toHaveText("'Io'");
+});
+
+test("stops with an interrupt on isolated pages, and keeps state", async ({
+	page,
+}) => {
+	await open(
+		page,
+		block("moon = 'Io'", 'session="s"') +
+			block("while True: pass") +
+			block("moon", 'session="s"'),
+		{
+			headers: {
+				"cross-origin-opener-policy": "same-origin",
+				"cross-origin-embedder-policy": "require-corp",
+			},
+		},
+	);
+	expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+	const [first, loop, last] = [parts(page, 0), parts(page, 1), parts(page, 2)];
+	await first.run.click();
+	await expect(first.status).toHaveText("Done, with nothing to show");
+	await loop.run.click();
+	await expect(loop.status).toHaveText("Running");
+	await page.waitForTimeout(500);
+	await loop.stop.click();
+	await expect(loop.status).toHaveText("Stopped");
+	await last.run.click();
+	await expect(last.output).toHaveText("'Io'");
+});
+
+test("ends code that ignores the interrupt", async ({ page }) => {
+	await open(
+		page,
+		block(
+			"while True:\n    try:\n        while True: pass\n    except KeyboardInterrupt:\n        pass",
+		),
+		{
+			headers: {
+				"cross-origin-opener-policy": "same-origin",
+				"cross-origin-embedder-policy": "require-corp",
+			},
+		},
+	);
+	const { run, stop, status } = parts(page);
+	await run.click();
+	await expect(status).toHaveText("Running");
+	await page.waitForTimeout(500);
+	await stop.click();
+	await expect(status).toHaveText(/^Stopped\. Python restarted/);
+});
+
+test("shows printed text while the code is still running", async ({ page }) => {
+	await open(
+		page,
+		block(
+			"import time\nfor n in range(3):\n    print(n)\n    time.sleep(1.5)\nprint('end')",
+		),
+	);
+	const { run, stop, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText("0");
+	await expect(stop).toBeVisible();
+	await expect(output).toHaveText("0\n1", { timeout: 2500 });
+	await expect(output).toHaveText("0\n1\n2\nend");
+});
+
+test("survives far more output than it shows", async ({ page }) => {
+	await open(page, block("for n in range(400_000):\n    print(n)"));
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toContainText(
+		"This printed more than Callie shows, so the rest is left out after 200,000 characters.",
+	);
+	await expect(run).toBeVisible();
+});
+
+test("supports top-level await and progress bars", async ({ page }) => {
+	await open(
+		page,
+		block(
+			"import asyncio, sys\nfor n in range(3):\n    print(f'\\r{n + 1} of 3', end='', flush=True)\n    await asyncio.sleep(0.05)\nprint()\nawait asyncio.sleep(0, 'done')",
+		),
+	);
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText("3 of 3\n'done'");
+});
+
+test("queues a second block, and can stop it while it waits", async ({
+	page,
+}) => {
+	await open(
+		page,
+		block("import time\ntime.sleep(2)\n'one'") +
+			block("'two'") +
+			block("'three'"),
+	);
+	const [one, two, three] = [parts(page, 0), parts(page, 1), parts(page, 2)];
+	await one.run.click();
+	await expect(one.status).toHaveText("Running");
+	await two.run.click();
+	await three.run.click();
+	await expect(two.status).toHaveText("Waiting for another block to finish");
+	await page.waitForTimeout(450);
+	await two.stop.click();
+	await expect(two.status).toHaveText("Stopped");
+	await expect(one.output).toHaveText("'one'");
+	await expect(three.output).toHaveText("'three'");
+	await expect(two.output).toBeHidden();
+});
+
+test("shares variables within a session and says so", async ({ page }) => {
+	await open(
+		page,
+		block("def double(x):\n    return x * 2", 'session="math"') +
+			block("double(21)", 'session="math"') +
+			block("double(21)") +
+			block("double(21)", 'session="other"'),
+	);
+	const [define, use, alone, other] = [0, 1, 2, 3].map((n) => parts(page, n));
+	if (!define || !use || !alone || !other) throw new Error("Missing blocks");
+	await expect(define.host).toContainText(
+		"Shares variables with 1 other block (math)",
+	);
+	await expect(alone.host).not.toContainText("Shares variables");
+
+	await use.run.click();
+	await expect(use.output).toContainText(
+		"This block shares variables with others. Run the ones above it first.",
+	);
+	await define.run.click();
+	await expect(define.status).toHaveText("Done, with nothing to show");
+	await use.run.click();
+	await expect(use.output).toHaveText("42");
+	await alone.run.click();
+	await expect(alone.error).toContainText("NameError");
+	await other.run.click();
+	await expect(other.error).toContainText("NameError");
+});
+
+test("keeps the saved output when Python can't download", async ({ page }) => {
+	await page.route("**/pyodide.asm.wasm", (route) => route.abort());
+	await open(
+		page,
+		block("1 + 1", "", '<pre slot="output"><samp>2</samp></pre>'),
+	);
+	const { run, output, code } = parts(page);
+	await run.click();
+	await expect(output).toContainText("Couldn't download Python.");
+	await expect(output).toContainText("The saved output is still below.");
+	await expect(output).toContainText("Saved output2");
+	await expect(code).toHaveValue("1 + 1");
+
+	// The connection comes back, and Run works without a reload.
+	await page.unroute("**/pyodide.asm.wasm");
+	await run.click();
+	await expect(output).toHaveText("2");
+});
+
+test("reads well with JavaScript off", async ({ browser }) => {
+	const context = await browser.newContext({ javaScriptEnabled: false });
+	const page = await context.newPage();
+	await open(
+		page,
+		block("print('hi')", "", '<pre slot="output"><samp>hi</samp></pre>'),
+	);
+	await expect(page.locator("callie-py code")).toBeVisible();
+	await expect(page.locator("callie-py code")).toHaveText("print('hi')");
+	await expect(page.locator("callie-py samp")).toBeVisible();
+	await expect(page.getByRole("button")).toHaveCount(0);
+	await context.close();
+});
+
+test("stops when its block is removed from the page", async ({ page }) => {
+	await open(page, block("while True: pass") + block("'next'"));
+	const [loop, next] = [parts(page, 0), parts(page, 1)];
+	await loop.run.click();
+	await expect(loop.status).toHaveText("Running");
+	await loop.host.evaluate((element) => element.remove());
+	await parts(page, 0).run.click();
+	await expect(parts(page, 0).output).toHaveText("'next'");
+	expect(next).toBeTruthy();
+});

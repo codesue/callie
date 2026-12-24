@@ -1,0 +1,280 @@
+// The worker that holds Python. It's bundled into callie-pyodide.js as text and
+// started from a blob, because browsers block workers from another origin.
+
+import type { PyodideAPI } from "pyodide";
+import { packageName } from "../packages.ts";
+import { PYODIDE_FILES } from "../pyodide.generated.ts";
+import runnerSource from "../python/runner.py";
+import type { RunEvent, RunRequest } from "./types.ts";
+
+export type ToWorker =
+	| { type: "start"; url: string; interrupt?: Int32Array | undefined }
+	| { type: "run"; id: number; request: RunRequest };
+
+export type FromWorker =
+	| { type: "ready" }
+	| { type: "loading"; label: string; loaded: number; total: number }
+	| { type: "broken"; detail: string; id?: number }
+	| { type: "event"; id: number; event: RunEvent }
+	| { type: "done"; id: number; failed: boolean };
+
+interface Runner {
+	start(
+		code: string,
+		filename: string,
+		session: string | undefined,
+		rich: boolean,
+	): PromiseLike<unknown> | undefined;
+}
+
+/** The parts of the worker's global scope this file uses. */
+const scope = globalThis as unknown as {
+	postMessage(message: FromWorker): void;
+	onmessage: ((event: MessageEvent<ToWorker>) => void) | null;
+	fetch: typeof fetch;
+};
+
+let pyodide: PyodideAPI | undefined;
+let runner: Runner | undefined;
+let current = -1;
+let failed = false;
+
+// ---------- Downloads ----------
+
+/*
+ * Counts bytes as they arrive. A compressed file streams its unpacked bytes, but
+ * its Content-Length is the size that's really downloaded, so progress is the
+ * share unpacked so far, scaled to that size.
+ */
+interface Download {
+	loaded: number;
+	total: number;
+}
+
+const downloads = new Map<string, Download>();
+let label = "";
+let reported = 0;
+
+function report(force = false): void {
+	const now = performance.now();
+	if (!label || (!force && now - reported < 100)) return;
+	reported = now;
+	let loaded = 0;
+	let total = 0;
+	for (const download of downloads.values()) {
+		loaded += download.loaded;
+		total += download.total;
+	}
+	scope.postMessage({ type: "loading", label, loaded, total });
+}
+
+function beginLoading(text: string): void {
+	downloads.clear();
+	label = text;
+}
+
+const baseFetch = scope.fetch.bind(globalThis);
+
+/** The size of a file once unpacked, for the Pyodide files Callie was built with. */
+function unpackedSize(url: string): number | undefined {
+	const name = new URL(url).pathname.split("/").pop() ?? "";
+	return PYODIDE_FILES.find((file) => file.name === name)?.size;
+}
+
+async function count(url: string, response: Response): Promise<void> {
+	const size = Number(response.headers.get("content-length"));
+	if (!response.body || !size) return;
+	const encoded = response.headers.has("content-encoding");
+	const unpacked = encoded ? (unpackedSize(url) ?? size * 2.8) : size;
+	const download: Download = { loaded: 0, total: size };
+	downloads.set(url, download);
+	let received = 0;
+	const reader = response.body.getReader();
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		received += value.byteLength;
+		download.loaded = Math.min(1, received / unpacked) * size;
+		report();
+	}
+	download.loaded = size;
+	report(true);
+}
+
+/** Set while Python starts, because Pyodide waits forever if one of its files fails. */
+let onFailedDownload: ((error: unknown) => void) | undefined;
+
+scope.fetch = async (input, init) => {
+	const url = input instanceof Request ? input.url : String(input);
+	try {
+		const response = await baseFetch(input, init);
+		if (!response.ok) onFailedDownload?.(`${url} answered ${response.status}`);
+		else if (label && response.body)
+			count(new URL(url, location.href).href, response.clone()).catch((error) =>
+				onFailedDownload?.(error),
+			);
+		return response;
+	} catch (error) {
+		onFailedDownload?.(`${url} failed: ${error}`);
+		throw error;
+	}
+};
+
+// ---------- Starting Python ----------
+
+async function start(url: string, interrupt?: Int32Array): Promise<void> {
+	beginLoading("Downloading Python");
+	// Known sizes give a total from the first moment, and each response corrects its own.
+	for (const file of PYODIDE_FILES)
+		downloads.set(new URL(file.name, url).href, {
+			loaded: 0,
+			total: file.download,
+		});
+	report(true);
+	const module = (await import(`${url}pyodide.mjs`)) as {
+		loadPyodide: (options: object) => Promise<PyodideAPI>;
+	};
+	// The two scripts load as modules, which fetch can't see.
+	const landed = (name: string) => {
+		const download = downloads.get(new URL(name, url).href);
+		if (download) download.loaded = download.total;
+		report(true);
+	};
+	landed("pyodide.mjs");
+	pyodide = await module.loadPyodide({ indexURL: url, packageBaseUrl: url });
+	landed("pyodide.asm.mjs");
+	// Text printed by C code skips Python's sys.stdout and arrives here.
+	const fromC = (stream: "stdout" | "stderr") => (text: string) =>
+		send({ kind: "text", stream, text: `${text}\n` });
+	pyodide.setStdout({ batched: fromC("stdout") });
+	pyodide.setStderr({ batched: fromC("stderr") });
+	if (interrupt) pyodide.setInterruptBuffer(interrupt);
+	const namespace = pyodide.toPy({ __name__: "callie_runner" });
+	pyodide.runPython(runnerSource, {
+		globals: namespace,
+		filename: "callie_runner.py",
+	});
+	runner = namespace.get("Runner")((json: string) => send(JSON.parse(json)));
+	scope.postMessage({ type: "ready" });
+}
+
+function send(event: RunEvent): void {
+	if (event.kind === "error" || event.kind === "unavailable") failed = true;
+	if (current >= 0) scope.postMessage({ type: "event", id: current, event });
+}
+
+// ---------- Packages ----------
+
+const installed = new Set<string>();
+
+/** Installs what the author listed. Returns a plain message if something can't be. */
+async function install(
+	python: PyodideAPI,
+	requirements: string[],
+): Promise<{ message: string; detail: string } | undefined> {
+	const needed = requirements.filter((item) => !installed.has(item));
+	for (const requirement of needed) {
+		beginLoading(`Installing ${packageName(requirement)}`);
+		report(true);
+		try {
+			await installOne(python, requirement);
+			installed.add(requirement);
+		} catch (error) {
+			return explain(requirement, String(error));
+		}
+	}
+	return undefined;
+}
+
+async function installOne(
+	python: PyodideAPI,
+	requirement: string,
+): Promise<void> {
+	const quiet = { messageCallback: () => {}, errorCallback: () => {} };
+	const name = requirement.toLowerCase().replace(/[-_.]+/g, "-");
+	if (python.lockfile.packages[name]) {
+		await python.loadPackage(requirement, quiet);
+		if (!python.loadedPackages[name] && !isLoaded(python, name))
+			throw new Error(`Failed to fetch ${requirement}`);
+		return;
+	}
+	await python.loadPackage("micropip", quiet);
+	const micropip = python.pyimport("micropip");
+	try {
+		await micropip.install(requirement);
+	} finally {
+		micropip.destroy();
+	}
+}
+
+function isLoaded(python: PyodideAPI, name: string): boolean {
+	return Object.keys(python.loadedPackages).some(
+		(loaded) => loaded.toLowerCase().replace(/[-_.]+/g, "-") === name,
+	);
+}
+
+function explain(
+	requirement: string,
+	detail: string,
+): { message: string; detail: string } {
+	const name = packageName(requirement);
+	// The last line of a Python traceback is the error itself.
+	const lines = detail.trim().split("\n");
+	const reason = lines.at(-1) ?? "";
+	let message = `Couldn't install ${name}.`;
+	if (
+		/can't find a pure python 3 wheel|no known package|not a pure/i.test(detail)
+	)
+		message = `${name} can't run in the browser. It needs a build for WebAssembly, and there isn't one.`;
+	if (/failed to fetch|networkerror|load failed|HttpStatusError/i.test(detail))
+		message = `Couldn't download ${name}. Check your connection, then press Run to try again.`;
+	if (/can't fetch metadata|404/i.test(detail))
+		message = `Couldn't find ${name} on PyPI.`;
+	return { message, detail: reason };
+}
+
+// ---------- Running ----------
+
+async function run(id: number, request: RunRequest): Promise<void> {
+	if (!pyodide || !runner) return;
+	current = id;
+	failed = false;
+	const problem = await install(pyodide, request.packages);
+	label = "";
+	if (problem) {
+		send({ kind: "unavailable", ...problem });
+	} else {
+		send({ kind: "running" });
+		try {
+			await runner.start(
+				request.code,
+				request.filename,
+				request.session,
+				request.rich,
+			);
+		} catch (error) {
+			// The runner reports Python errors itself, so this is Pyodide crashing.
+			scope.postMessage({ type: "broken", detail: String(error), id });
+			return;
+		}
+	}
+	current = -1;
+	scope.postMessage({ type: "done", id, failed });
+}
+
+scope.onmessage = ({ data }) => {
+	if (data.type === "run") {
+		run(data.id, data.request);
+		return;
+	}
+	const failed = new Promise<never>((_, reject) => {
+		onFailedDownload = reject;
+	});
+	Promise.race([start(data.url, data.interrupt), failed])
+		.catch((error) =>
+			scope.postMessage({ type: "broken", detail: String(error) }),
+		)
+		.finally(() => {
+			onFailedDownload = undefined;
+		});
+};

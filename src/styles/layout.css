@@ -1,0 +1,220 @@
+/*
+ * What every block needs to work, whatever it looks like. A bare block gets
+ * only this file, so nothing here sets a color, font, border, or radius.
+ */
+/* biome-ignore-start lint/complexity/noImportantStyles: hidden parts, reduced motion, and print must win over any look */
+
+:host {
+	display: block;
+	text-align: start;
+}
+
+:host([hidden]),
+[hidden] {
+	display: none !important;
+}
+
+:host([theme="light"]) {
+	color-scheme: light;
+}
+
+:host([theme="dark"]) {
+	color-scheme: dark;
+}
+
+*,
+::before,
+::after {
+	box-sizing: border-box;
+}
+
+pre,
+p {
+	margin: 0;
+}
+
+/*
+ * The code shows in a <pre>, with a see-through <textarea> right on top to
+ * type in. They share a grid cell and a font, so the letters line up, and long
+ * lines scroll them together.
+ */
+.code {
+	display: grid;
+	overflow-x: auto;
+}
+
+.source,
+.input {
+	grid-area: 1 / 1;
+	min-inline-size: 100%;
+	inline-size: max-content;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font: inherit;
+	letter-spacing: inherit;
+	line-height: inherit;
+	tab-size: 4;
+	text-align: start;
+	white-space: pre;
+}
+
+.source {
+	pointer-events: none;
+}
+
+.input {
+	display: block;
+	block-size: 100%;
+	inline-size: 100%;
+	overflow: hidden;
+	color: transparent;
+	caret-color: var(--callie-ink, currentColor);
+	background: none;
+	resize: none;
+	outline: none;
+	appearance: none;
+}
+
+.input::selection {
+	color: transparent;
+	background: var(
+		--callie-selection,
+		color-mix(in srgb, Highlight 35%, transparent)
+	);
+}
+
+.token-comment {
+	color: var(--callie-color-comment, var(--_comment, inherit));
+}
+
+.token-keyword {
+	color: var(--callie-color-keyword, var(--_accent, inherit));
+}
+
+.token-string {
+	color: var(--callie-color-string, var(--_accent, inherit));
+}
+
+.token-number {
+	color: var(--callie-color-number, inherit);
+}
+
+.token-function {
+	color: var(--callie-color-function, inherit);
+}
+
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.5rem;
+}
+
+.status {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.hint {
+	white-space: nowrap;
+}
+
+/* In a narrow block, a message gets a line of its own under the buttons. */
+.narrow .status.message {
+	flex-basis: 100%;
+	order: 1;
+}
+
+.narrow .status.message ~ .reset {
+	margin-inline-start: auto;
+}
+
+.progress {
+	inline-size: 100%;
+	order: 2;
+}
+
+.output {
+	max-block-size: var(--callie-output-max-height, 30rem);
+	overflow: auto;
+}
+
+.output pre {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.output img,
+.output iframe,
+::slotted(img) {
+	display: block;
+	max-inline-size: 100%;
+	block-size: auto;
+}
+
+.output iframe {
+	inline-size: 100%;
+	border: 0;
+}
+
+.spoken {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* The hint names a key that phones don't have. */
+@media (pointer: coarse) {
+	.hint {
+		display: none;
+	}
+
+	/* iOS zooms in on fields with text smaller than this. */
+	.code {
+		font-size: max(1em, 16px);
+	}
+}
+
+/* High contrast modes show the field's own text, so the copy behind it hides. */
+@media (forced-colors: active) {
+	.source.under {
+		visibility: hidden;
+	}
+
+	.input {
+		color: FieldText;
+		caret-color: FieldText;
+	}
+
+	.input::selection {
+		color: HighlightText;
+		background: Highlight;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		transition: none !important;
+		animation: none !important;
+	}
+}
+
+/* Paper can't run code. */
+@media print {
+	.toolbar,
+	.ask {
+		display: none !important;
+	}
+
+	.output {
+		max-block-size: none;
+	}
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: hidden parts, reduced motion, and print must win over any look */

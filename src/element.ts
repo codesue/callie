@@ -1,0 +1,731 @@
+// <callie-py>: a Python code block you can edit and run.
+
+import type { Editor } from "./editor.ts";
+import { renderCode } from "./highlight.ts";
+import { OutputView } from "./output.ts";
+import { parsePackages } from "./packages.ts";
+import type { RunEvent, RunResult } from "./runtimes/types.ts";
+import { type Place, placeFor, runtimeFor } from "./settings.ts";
+import { styleSheets } from "./styles/sheets.ts";
+import { dedent, megabytes, plural } from "./text.ts";
+
+export type CallieState = "idle" | "queued" | "loading" | "running";
+
+/** A second click this soon after Run is part of a double click, not a Stop. */
+const DOUBLE_CLICK = 400;
+
+/** In CSS pixels. */
+const NARROW = 480;
+
+const TEMPLATE = `
+<div class="block" part="block" role="group">
+<p class="about" part="about" hidden></p>
+<div class="code" part="code">
+<pre class="source under" part="source" aria-hidden="true"></pre>
+<textarea class="input" part="input" aria-label="Python code" aria-describedby="hint" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" rows="1"></textarea>
+</div>
+<div class="toolbar" part="toolbar">
+<button class="run" part="button run" type="button" aria-keyshortcuts="Shift+Enter">Run</button>
+<span class="status" part="status"></span>
+<button class="reset" part="button reset" type="button">Reset</button>
+<button class="copy" part="button copy" type="button">Copy</button>
+<progress class="progress" part="progress" aria-label="Download" hidden></progress>
+</div>
+<div class="ask" part="ask" role="group" hidden></div>
+<div class="spoken" role="status"></div>
+<div class="spoken" id="hint">Press Shift+Enter to run.</div>
+</div>`;
+
+/** Blocks on the page by session name, so each can say how many others share it. */
+const sessions = new Map<string, Set<CalliePy>>();
+
+/** Every block that's on the page now. */
+const blocks = new Set<CalliePy>();
+
+/** Marks blocks too narrow for a message beside the buttons, wherever they sit. */
+const widths =
+	typeof ResizeObserver === "undefined"
+		? undefined
+		: new ResizeObserver((entries) => {
+				for (const { target, contentRect } of entries)
+					target.classList.toggle("narrow", contentRect.width < NARROW);
+			});
+
+/** Servers the reader has agreed to send code to. It lasts until the page closes. */
+const allowed = new Set<string>();
+
+// Frameworks import components on servers, which have no HTMLElement.
+const Base = (globalThis.HTMLElement ??
+	class {}) as unknown as typeof HTMLElement;
+
+export class CalliePy extends Base {
+	static readonly observedAttributes = [
+		"bare",
+		"label",
+		"session",
+		"readonly",
+		"runtime",
+		"binder",
+		"binder-url",
+		"jupyter-url",
+	];
+
+	#ready = false;
+	#original = "";
+	#state: CallieState = "idle";
+	#session: string | undefined;
+	#controller: AbortController | undefined;
+	#finished: Promise<void> = Promise.resolve();
+	#startedAt = 0;
+	/** Whether this block has run in its session since Python last started. */
+	#ran = false;
+	#figures = 0;
+	#editor: Editor | undefined;
+	#editorAsked = false;
+	#output = new OutputView();
+
+	#block!: HTMLElement;
+	#about!: HTMLElement;
+	#code!: HTMLElement;
+	#source!: HTMLElement;
+	#input!: HTMLTextAreaElement;
+	#run!: HTMLButtonElement;
+	#status!: HTMLElement;
+	#progress!: HTMLProgressElement;
+	#ask!: HTMLElement;
+	#spoken!: HTMLElement;
+
+	connectedCallback(): void {
+		// While the page is still loading, the code inside may not have arrived yet.
+		if (!this.#ready && document.readyState === "loading") {
+			document.addEventListener(
+				"DOMContentLoaded",
+				() => this.isConnected && this.connectedCallback(),
+				{ once: true },
+			);
+			return;
+		}
+		if (!this.#ready) this.#setUp();
+		blocks.add(this);
+		this.#joinSession();
+	}
+
+	disconnectedCallback(): void {
+		blocks.delete(this);
+		this.#leaveSession();
+		// Moving a block disconnects it for a moment. Only a removed block stops.
+		queueMicrotask(() => {
+			if (!this.isConnected) this.stop();
+		});
+	}
+
+	attributeChangedCallback(name: string): void {
+		if (!this.#ready) return;
+		if (name === "bare") this.#applyStyles();
+		else if (name === "session" && this.isConnected) this.#joinSession();
+		else this.#describe();
+	}
+
+	// ---------- What a page can call ----------
+
+	/** The code as it is now, with the reader's edits. */
+	get code(): string {
+		return this.#editor?.value ?? this.#input?.value ?? "";
+	}
+
+	set code(text: string) {
+		if (this.#editor) this.#editor.value = text;
+		else {
+			this.#input.value = text;
+			renderCode(this.#source, text);
+		}
+	}
+
+	get state(): CallieState {
+		return this.#state;
+	}
+
+	/** Runs the code. Resolves when it finishes, stops, or can't start. */
+	run(): Promise<void> {
+		if (!this.#ready || this.#controller) return this.#finished;
+		this.#controller = new AbortController();
+		this.#finished = this.#runNow(this.#controller.signal);
+		return this.#finished;
+	}
+
+	/** Stops the code, whatever it's doing. */
+	async stop(): Promise<void> {
+		this.#controller?.abort();
+		await this.#finished;
+	}
+
+	/** Puts back the author's code and saved output. */
+	async reset(): Promise<void> {
+		await this.stop();
+		this.code = this.#original;
+		this.#showSaved();
+		this.#say(null);
+		this.#speak("Reset to the original code.");
+	}
+
+	/** Copies the code as it is now. */
+	async copy(): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(this.code);
+			this.#say("Copied");
+			this.#speak("Copied.");
+		} catch {
+			this.#selectAll();
+			if (document.execCommand("copy")) {
+				this.#say("Copied");
+				this.#speak("Copied.");
+				return;
+			}
+			this.#say("Press Ctrl+C or Command+C to copy");
+			this.#speak(
+				"The code is selected. Press Control C or Command C to copy.",
+			);
+		}
+	}
+
+	// ---------- Setting up ----------
+
+	#setUp(): void {
+		this.#ready = true;
+		const root = this.attachShadow({ mode: "open", slotAssignment: "manual" });
+		root.innerHTML = TEMPLATE;
+		const find = <Kind extends HTMLElement>(selector: string) =>
+			root.querySelector(selector) as Kind;
+		this.#block = find(".block");
+		this.#about = find(".about");
+		this.#code = find(".code");
+		this.#source = find(".source");
+		this.#input = find(".input");
+		this.#run = find(".run");
+		this.#status = find(".status");
+		this.#progress = find(".progress");
+		this.#ask = find(".ask");
+		this.#spoken = find(".spoken");
+		this.#ask.after(this.#output.element);
+		this.#applyStyles();
+
+		widths?.observe(this.#block);
+		this.#original = dedent(this.#readCode());
+		this.#input.value = this.#original;
+		renderCode(this.#source, this.#original);
+		this.#showSaved();
+		this.#say(null);
+
+		this.#run.addEventListener("click", () => this.#runOrStop());
+		find(".reset").addEventListener("click", () => this.reset());
+		find(".copy").addEventListener("click", () => this.copy());
+		this.#input.addEventListener("input", () => {
+			renderCode(this.#source, this.#input.value);
+			this.#loadEditor();
+		});
+		// Capturing, so it comes before the editor's own keys.
+		this.#code.addEventListener("keydown", (event) => this.#onKey(event), true);
+	}
+
+	#applyStyles(): void {
+		if (this.shadowRoot)
+			this.shadowRoot.adoptedStyleSheets = [
+				// The editor adds its own sheets here, so they stay.
+				...styleSheets(this.hasAttribute("bare")),
+				...this.shadowRoot.adoptedStyleSheets.filter(
+					(sheet) => !styleSheets(false).includes(sheet),
+				),
+			];
+	}
+
+	/** The author's saved output: whatever has slot="output". */
+	#saved(): Element[] {
+		return [...this.children].filter((child) => child.slot === "output");
+	}
+
+	#readCode(): string {
+		const own = [...this.children].find(
+			(child) =>
+				child.slot !== "output" &&
+				(child.matches("pre, code") || child.querySelector("pre, code")),
+		);
+		if (own)
+			return (
+				(own.matches("pre, code") ? own : own.querySelector("pre, code"))
+					?.textContent ?? ""
+			);
+		return [...this.childNodes]
+			.filter((node) => !(node instanceof Element && node.slot === "output"))
+			.map((node) => node.textContent)
+			.join("");
+	}
+
+	#showSaved(): void {
+		this.#figures = 0;
+		this.#output.showSaved(this.#saved());
+	}
+
+	// ---------- Sessions ----------
+
+	#joinSession(): void {
+		this.#leaveSession();
+		this.#session = this.getAttribute("session")?.trim() || undefined;
+		if (this.#session) {
+			const members = sessions.get(this.#session) ?? new Set();
+			sessions.set(this.#session, members.add(this));
+			for (const member of members) member.#describe();
+		} else this.#describe();
+	}
+
+	#leaveSession(): void {
+		const members = this.#session && sessions.get(this.#session);
+		this.#session = undefined;
+		if (!members) return;
+		members.delete(this);
+		for (const member of members) member.#describe();
+	}
+
+	/** The blocks in this session, in the order they're on the page. */
+	#members(): CalliePy[] {
+		const members = [...(sessions.get(this.#session ?? "") ?? [])];
+		return members.sort((a, b) =>
+			a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+		);
+	}
+
+	/** The lines above the code: where it runs, and who shares its variables. */
+	#describe(): void {
+		const facts: [string, string][] = [];
+		const place = this.#place();
+		if (place && place.kind !== "pyodide")
+			facts.push(["place", `Runs on ${place.host}`]);
+		if (this.#session) {
+			const others = this.#members().length - 1;
+			facts.push([
+				"session",
+				others > 0
+					? `Shares variables with ${plural(others, "other block")} (${this.#session})`
+					: "Keeps its variables between runs",
+			]);
+		}
+		this.#about.replaceChildren(
+			...facts.map(([name, text]) => {
+				const line = document.createElement("span");
+				line.className = name;
+				line.setAttribute("part", name);
+				line.style.display = "block";
+				line.textContent = text;
+				return line;
+			}),
+		);
+		this.#about.hidden = facts.length === 0;
+		this.#block.setAttribute(
+			"aria-label",
+			this.getAttribute("label") ?? "Python code block",
+		);
+		this.#input.readOnly = this.hasAttribute("readonly");
+	}
+
+	#place(): Place | undefined {
+		try {
+			return placeFor(this);
+		} catch {
+			return undefined;
+		}
+	}
+
+	// ---------- Running ----------
+
+	#runOrStop(): void {
+		if (!this.#controller) this.run();
+		else if (performance.now() - this.#startedAt > DOUBLE_CLICK) this.stop();
+	}
+
+	async #runNow(signal: AbortSignal): Promise<void> {
+		this.#startedAt = performance.now();
+		this.#output.element.querySelector(".problem")?.remove();
+		let result: RunResult = "failed";
+		try {
+			const place = this.#place();
+			if (!place) {
+				this.#problem("This block's server address isn't a web address.");
+				return;
+			}
+			if (!(await this.#agreed(place, signal))) {
+				this.#say(null);
+				return;
+			}
+			this.#setState("loading");
+			const runtime = await runtimeFor(place, () => stateLost(place));
+			result = await runtime.run(
+				{
+					code: this.code,
+					filename: this.#session
+						? `<block ${this.#members().indexOf(this) + 1}>`
+						: "<this block>",
+					session: this.#session,
+					packages: parsePackages(this.getAttribute("packages")),
+					rich: this.hasAttribute("rich-output"),
+				},
+				{
+					signal,
+					onEvent: (event) => this.#onEvent(event),
+					askToken: (host) => this.#askToken(host, signal),
+				},
+			);
+			this.#finish(result);
+		} catch (error) {
+			console.warn("Callie couldn't load the rest of itself.", error);
+			this.#problem(
+				"Couldn't download Callie's Python loader. Check your connection, then press Run to try again.",
+			);
+			this.#say(null);
+		} finally {
+			this.#controller = undefined;
+			this.#setState("idle");
+		}
+	}
+
+	#onEvent(event: RunEvent): void {
+		switch (event.kind) {
+			case "queued":
+				this.#setState("queued");
+				this.#say("Waiting for another block to finish");
+				break;
+			case "loading":
+				this.#onLoading(event);
+				break;
+			case "running":
+				this.#ran = true;
+				this.#figures = 0;
+				this.#output.clear();
+				this.#setState("running");
+				this.#say("Running");
+				break;
+			case "text":
+				this.#output.text(event);
+				break;
+			case "cut":
+				this.#output.note(
+					`This printed more than Callie shows, so the rest is left out after ${event.limit.toLocaleString("en-US")} characters.`,
+				);
+				break;
+			case "value":
+				this.#output.value(event);
+				break;
+			case "figure":
+				this.#output.figure(event, this.#figureAlt());
+				break;
+			case "error":
+				this.#output.error(event);
+				for (const hint of this.#hints(event)) this.#output.note(hint);
+				this.#speak(
+					`${event.type}${event.line ? ` on line ${event.line}` : ""}: ${event.message}`,
+				);
+				break;
+			case "unavailable":
+				this.#problem(event.message);
+				break;
+		}
+	}
+
+	#onLoading({ label, loaded, total }: RunEvent & { kind: "loading" }): void {
+		if (this.#state !== "loading") this.#setState("loading");
+		// Under a tenth of a megabyte, the numbers aren't worth reading.
+		const sized = total !== undefined && total > 100_000;
+		const size = sized
+			? `: ${megabytes(Math.min(loaded ?? 0, total))} of ${megabytes(total)} MB`
+			: "";
+		const complete = sized && loaded !== undefined && loaded >= total;
+		this.#say(
+			complete && label === "Downloading Python"
+				? "Starting Python"
+				: label + size,
+		);
+		this.#progress.hidden = false;
+		if (sized && loaded !== undefined && !complete)
+			this.#progress.value = loaded / total;
+		else this.#progress.removeAttribute("value");
+		// Screen readers hear each thing once, with its full size.
+		this.#speak(sized ? `${label}, ${megabytes(total)} MB` : label, label);
+	}
+
+	#finish(result: RunResult): void {
+		if (result === "done") {
+			this.#say(this.#output.empty ? "Done, with nothing to show" : null);
+			this.#speak(
+				this.#output.spoken
+					? `Done. Output: ${this.#output.spoken}`
+					: "Done, with nothing to show.",
+			);
+		} else if (result === "failed") this.#say(null);
+		else {
+			const message =
+				result === "restarted"
+					? "Stopped. Python restarted, so variables from earlier runs are gone."
+					: "Stopped";
+			this.#say(message);
+			this.#speak(message);
+		}
+	}
+
+	/** Tells a block that its session's variables are gone, unless it's the one being stopped. */
+	static lostState(block: CalliePy): void {
+		const ran = block.#ran;
+		block.#ran = false;
+		if (ran && block.#session && !block.#controller)
+			block.#say("Python restarted, so this block's variables are gone");
+	}
+
+	static runsIn(block: CalliePy, place: Place): boolean {
+		return JSON.stringify(block.#place()) === JSON.stringify(place);
+	}
+
+	/** Advice for errors that come from the page, not from the reader's code. */
+	#hints({ type, missing }: RunEvent & { kind: "error" }): string[] {
+		if (missing) {
+			const listed = parsePackages(this.getAttribute("packages"));
+			return [
+				`${missing} isn't available here. This block can use Python's standard library${
+					listed.length > 0 ? ` and ${listed.join(", ")}` : ""
+				}.`,
+			];
+		}
+		const members = this.#members();
+		const earlier = members.slice(0, members.indexOf(this));
+		if (type === "NameError" && earlier.some((block) => !block.#ran))
+			return [
+				"This block shares variables with others. Run the ones above it first.",
+			];
+		return [];
+	}
+
+	/**
+	 * The author's description of a figure, from figure-alt or the saved image.
+	 * It may not fit code the reader has changed, so then it says so.
+	 */
+	#figureAlt(): string {
+		const written = (this.getAttribute("figure-alt") ?? "")
+			.split("|")
+			.map((text) => text.trim());
+		const images = this.#saved().flatMap((element) =>
+			element instanceof HTMLImageElement
+				? [element]
+				: [...element.querySelectorAll("img")],
+		);
+		const alt = written[this.#figures] || images[this.#figures]?.alt || "";
+		this.#figures++;
+		if (this.code === this.#original)
+			return alt || `Figure ${this.#figures}, with no description`;
+		return alt
+			? `Figure ${this.#figures}, from edited code. The original showed: ${alt}`
+			: `Figure ${this.#figures}, from edited code`;
+	}
+
+	/** A problem that kept the code from running. Any saved output stays below it. */
+	#problem(message: string): void {
+		this.#output.element.querySelector(".problem")?.remove();
+		const note = document.createElement("p");
+		note.className = "note problem";
+		note.setAttribute("part", "note problem");
+		const kept = this.#output.element.querySelector(".output-label");
+		note.textContent = kept
+			? `${message} The saved output is still below.`
+			: message;
+		this.#output.element.prepend(note);
+		this.#output.element.hidden = false;
+		this.#speak(note.textContent);
+	}
+
+	// ---------- Asking the reader ----------
+
+	/** Asks once a page before sending code to a server. */
+	async #agreed(place: Place, signal: AbortSignal): Promise<boolean> {
+		if (place.kind === "pyodide" || allowed.has(place.host)) return true;
+		const answer = await this.#askReader(
+			`Running this sends the code to ${place.host}, outside your browser. Don't add anything private to it.`,
+			`Run on ${place.host}`,
+			signal,
+		);
+		if (answer === undefined) return false;
+		allowed.add(place.host);
+		return true;
+	}
+
+	#askToken(host: string, signal: AbortSignal): Promise<string | undefined> {
+		return this.#askReader(
+			`${host} needs a token. Callie keeps it in memory until this page closes.`,
+			"Connect",
+			signal,
+			"Token",
+		);
+	}
+
+	/** Shows a question under the controls. Undefined means no. */
+	#askReader(
+		question: string,
+		confirm: string,
+		signal: AbortSignal,
+		field?: string,
+	): Promise<string | undefined> {
+		const { promise, resolve } = Promise.withResolvers<string | undefined>();
+		const text = document.createElement("p");
+		text.textContent = question;
+		const form = document.createElement("form");
+		const input = document.createElement("input");
+		if (field) {
+			const label = document.createElement("label");
+			label.textContent = `${field} `;
+			input.type = "password";
+			input.autocomplete = "off";
+			label.append(input);
+			form.append(label);
+		}
+		const yes = document.createElement("button");
+		yes.className = "run confirm";
+		yes.setAttribute("part", "button run confirm");
+		yes.textContent = confirm;
+		const no = document.createElement("button");
+		no.type = "button";
+		no.setAttribute("part", "button cancel");
+		no.textContent = "Cancel";
+		form.append(yes, no);
+		form.addEventListener("submit", (event) => {
+			event.preventDefault();
+			resolve(field ? input.value.trim() : "yes");
+		});
+		no.addEventListener("click", () => resolve(undefined));
+		signal.addEventListener("abort", () => resolve(undefined), { once: true });
+		this.#ask.setAttribute("aria-label", question);
+		this.#ask.replaceChildren(text, form);
+		this.#ask.hidden = false;
+		(field ? input : yes).focus();
+		this.#speak(question);
+		return promise.finally(() => {
+			const focused = this.#ask.contains(
+				this.shadowRoot?.activeElement ?? null,
+			);
+			this.#ask.hidden = true;
+			this.#ask.replaceChildren();
+			if (focused) this.#run.focus();
+		});
+	}
+
+	// ---------- Editing ----------
+
+	#onKey(event: KeyboardEvent): void {
+		if (event.key !== "Enter" || event.isComposing) return;
+		if (event.shiftKey) {
+			event.preventDefault();
+			event.stopPropagation();
+			this.run();
+		} else if (
+			event.target === this.#input &&
+			!this.#input.readOnly &&
+			!event.altKey &&
+			!event.ctrlKey &&
+			!event.metaKey
+		) {
+			// A new line keeps the indentation, and goes one level in after a colon.
+			const before = this.#input.value.slice(0, this.#input.selectionStart);
+			const line = before.slice(before.lastIndexOf("\n") + 1);
+			const indent = /^[ \t]*/.exec(line)?.[0] ?? "";
+			const deeper = /:\s*(?:#.*)?$/.test(line) ? "    " : "";
+			// It's deprecated, but it's the only way to type text that Undo can undo.
+			if (document.execCommand("insertText", false, `\n${indent}${deeper}`))
+				event.preventDefault();
+		}
+	}
+
+	/** Swaps the plain field for the fuller editor, the first time the reader types. */
+	async #loadEditor(): Promise<void> {
+		if (this.#editorAsked) return;
+		this.#editorAsked = true;
+		// Touch keyboards work best with the browser's own text field.
+		if (matchMedia("(pointer: coarse)").matches) return;
+		let mountEditor: typeof import("./editor.ts").mountEditor;
+		try {
+			({ mountEditor } = await import("./editor.ts"));
+		} catch (error) {
+			// The plain field still works, so the reader doesn't need to know.
+			console.warn("Callie couldn't load its editor.", error);
+			return;
+		}
+		const swap = () => {
+			if (!this.shadowRoot || this.#editor) return;
+			const input = this.#input;
+			const focused = this.shadowRoot.activeElement === input;
+			this.#editor = mountEditor({
+				parent: this.#code,
+				root: this.shadowRoot,
+				original: this.#original,
+				code: input.value,
+				selection: [input.selectionStart, input.selectionEnd],
+			});
+			this.#code.classList.add("editing");
+			this.#source.hidden = input.hidden = true;
+			if (focused) this.#editor.focus();
+		};
+		// Swapping halfway through a composed character would lose it.
+		if (this.#composing)
+			this.#input.addEventListener("compositionend", () => setTimeout(swap), {
+				once: true,
+			});
+		else swap();
+	}
+
+	#composing = false;
+
+	#selectAll(): void {
+		if (this.#editor) this.#editor.selectAll();
+		else {
+			this.#input.focus();
+			this.#input.select();
+		}
+	}
+
+	// ---------- Telling the reader what's happening ----------
+
+	#setState(state: CallieState): void {
+		if (state === this.#state) return;
+		this.#state = state;
+		const busy = state !== "idle";
+		this.#run.textContent = busy ? "Stop" : "Run";
+		this.#run.classList.toggle("stop", busy);
+		this.#run.setAttribute("part", busy ? "button stop" : "button run");
+		if (busy) this.#run.removeAttribute("aria-keyshortcuts");
+		else this.#run.setAttribute("aria-keyshortcuts", "Shift+Enter");
+		if (state !== "loading") this.#progress.hidden = true;
+		this.dispatchEvent(
+			new CustomEvent("callie-state", { detail: { state }, bubbles: true }),
+		);
+	}
+
+	/** Sets the text beside Run. Null brings back the shortcut hint. */
+	#say(text: string | null): void {
+		this.#status.classList.toggle("message", text !== null);
+		if (text !== null) {
+			this.#status.textContent = text;
+			return;
+		}
+		const hint = document.createElement("kbd");
+		hint.className = "hint";
+		hint.textContent = "Shift+Enter";
+		this.#status.replaceChildren(hint);
+	}
+
+	#lastTopic = "";
+
+	/** Tells screen readers something. The same topic isn't repeated. */
+	#speak(text: string, topic = ""): void {
+		if (topic && topic === this.#lastTopic) return;
+		this.#lastTopic = topic;
+		this.#spoken.textContent = text;
+	}
+}
+
+/** Python restarted, so every block that ran in that place lost its variables. */
+function stateLost(place: Place): void {
+	for (const block of blocks)
+		if (CalliePy.runsIn(block, place)) CalliePy.lostState(block);
+}

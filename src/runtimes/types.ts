@@ -1,0 +1,64 @@
+// What a block needs from the thing that runs its Python. Pyodide and Jupyter
+// each implement it, and the block doesn't know which one it has.
+
+/** One run of one block. */
+export interface RunRequest {
+	code: string;
+	/** The name tracebacks use for this code, such as <block 2>. */
+	filename: string;
+	/** Blocks with the same session share variables. Without one, every run starts fresh. */
+	session?: string | undefined;
+	/** Packages the author listed, as pip requirements or wheel URLs. */
+	packages: string[];
+	/** Whether to ask values for their HTML. */
+	rich: boolean;
+}
+
+export type RunEvent =
+	/** The run is waiting for another block to finish. */
+	| { kind: "queued" }
+	/** Something is loading. Sizes are in bytes, as downloaded, and left out when unknown. */
+	| {
+			kind: "loading";
+			label: string;
+			loaded?: number | undefined;
+			total?: number | undefined;
+	  }
+	/** The reader's code has started. */
+	| { kind: "running" }
+	| { kind: "text"; stream: "stdout" | "stderr"; text: string }
+	/** The run printed more than Callie shows. */
+	| { kind: "cut"; limit: number }
+	| { kind: "value"; text: string; html?: string }
+	/** A PNG in base64, with the size to show it at. */
+	| { kind: "figure"; data: string; width: number; height: number }
+	/** The reader's code raised an error. */
+	| {
+			kind: "error";
+			type: string;
+			message: string;
+			traceback: string;
+			line: number | null;
+			/** The module an import couldn't find. */
+			missing: string | null;
+	  }
+	/** Python, a package, or the server isn't available. The code didn't run. */
+	| { kind: "unavailable"; message: string; detail?: string | undefined };
+
+/** "restarted" is stopped too, but everything earlier runs defined is gone. */
+export type RunResult = "done" | "failed" | "stopped" | "restarted";
+
+/** What the block gives a run: somewhere to report to, and ways to be asked and stopped. */
+export interface RunHost {
+	onEvent(event: RunEvent): void;
+	signal: AbortSignal;
+	/** Asks the reader for a server's token. Undefined if they'd rather not. */
+	askToken(host: string): Promise<string | undefined>;
+}
+
+export interface Runtime {
+	/** Runs the code after any runs before it. Never rejects: problems arrive as events. */
+	run(request: RunRequest, host: RunHost): Promise<RunResult>;
+	/** Called when variables from earlier runs are gone, such as after a restart. */
+	onStateLost: (() => void) | undefined;
+}
