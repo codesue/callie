@@ -345,3 +345,93 @@ test("says so when code interrupts itself", async ({ page }) => {
 		"hi\nThe code itself interrupted this run before it finished.",
 	);
 });
+
+test("shows everything printed before the code hangs", async ({ page }) => {
+	const code =
+		"for i in range(300):\n    print(i)\nprint('last', end='')\nwhile True:\n    pass";
+	await open(page, block(code));
+	const { run, stop, output } = parts(page);
+	await run.click();
+	await expect(output).toContainText("299\nlast");
+	await stop.click();
+	await expect(output).toContainText("299\nlast");
+});
+
+test("a double-click counts once", async ({ page }) => {
+	await open(page, block("print('go')\nwhile True:\n    pass"));
+	const { run, stop, status, output } = parts(page);
+	await run.dblclick();
+	await expect(output).toHaveText("go");
+	await expect(status).toHaveText("Running");
+	await stop.dblclick();
+	await expect(status).toHaveText(/^Stopped/);
+	await expect(run).toBeVisible();
+});
+
+test("runs asyncio.run, or says what to write instead", async ({ page }) => {
+	const main =
+		"import asyncio\n\nasync def main():\n    await asyncio.sleep(0.01)\n    return 'done'\n\n";
+	await open(
+		page,
+		block(`${main}if __name__ == "__main__":\n    print(asyncio.run(main()))`) +
+			block(`${main}def go():\n    asyncio.run(main())\n\ngo()`),
+	);
+	const [top, inside] = [parts(page, 0), parts(page, 1)];
+	await top.run.click();
+	await expect(top.output).toHaveText("done");
+	await inside.run.click();
+	await expect(inside.error).toContainText(
+		"RuntimeError: asyncio.run() doesn't work inside a function here. Use await instead.",
+	);
+	await expect(inside.output).not.toContainText("RuntimeWarning");
+});
+
+test("keeps one session's code out of another's errors", async ({ page }) => {
+	await open(
+		page,
+		block("def f():\n    raise ValueError('mine')", 'session="a"') +
+			block("x = 1\ny = 2  # not mine", 'session="b"') +
+			block("f()", 'session="a"'),
+	);
+	for (const index of [0, 1, 2]) await parts(page, index).run.click();
+	await expect(parts(page, 2).error).toContainText("raise ValueError('mine')");
+	await expect(parts(page, 2).error).not.toContainText("not mine");
+});
+
+test("a task left behind doesn't print in another block", async ({ page }) => {
+	const task =
+		"import asyncio\n\nasync def tick():\n    for i in range(50):\n        print('tick', i)\n        await asyncio.sleep(0.02)\n\ntask = asyncio.create_task(tick())\nawait asyncio.sleep(0.03)";
+	const wait = "import asyncio\nawait asyncio.sleep(0.3)\nprint('mine')";
+	await open(
+		page,
+		block(task) +
+			block(wait) +
+			block(task, 'session="a"') +
+			block(`${wait}\nawait task`, 'session="a"'),
+	);
+	for (const index of [0, 1, 2, 3]) {
+		await parts(page, index).run.click();
+		await expect(parts(page, index).output).toContainText(/tick|mine/);
+		await expect(parts(page, index).run).toBeVisible();
+	}
+	await expect(parts(page, 0).output).toContainText("tick 0");
+	await expect(parts(page, 1).output).toHaveText("mine");
+	// In a session, the next block can wait for the task, and see what it prints.
+	await expect(parts(page, 3).output).toContainText("tick 49");
+});
+
+test("shows why code exits", async ({ page }) => {
+	await open(page, block("import sys\nsys.exit('bad input')"));
+	await parts(page).run.click();
+	await expect(parts(page).output).toHaveText("bad input");
+});
+
+test("says when a part of Python doesn't work in the browser", async ({
+	page,
+}) => {
+	await open(page, block("import tkinter"));
+	await parts(page).run.click();
+	const hint = "tkinter is part of Python, but it doesn't work in the browser.";
+	await expect(parts(page).output).toContainText(hint);
+	await expect(parts(page).spoken).toContainText(hint);
+});

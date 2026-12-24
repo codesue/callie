@@ -2,13 +2,13 @@
 // HTML, so print("<b>hi</b>") shows exactly that.
 
 import type { RunEvent } from "./runtimes/types.ts";
-import { overwrite, writeText } from "./text.ts";
+import { overwrite, withoutColors, writeText } from "./text.ts";
 
 type EventOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>;
 
 const RICH_STYLE = `
 :root { color-scheme: inherit; }
-body { margin: 0; font: 14px/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+body { margin: 0; overflow-wrap: anywhere; }
 table { border-collapse: collapse; }
 th, td { padding: 4px 12px 4px 0; text-align: end; border: 0; border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 img, svg { max-width: 100%; height: auto; }`;
@@ -30,8 +30,10 @@ export class OutputView {
 	readonly element = make("div", "output", "output");
 	readonly #label = make("p", "output-label", "output-label");
 	readonly #slot = document.createElement("slot");
-	/** What has been shown since the last clear, shortened, for screen readers. */
-	spoken = "";
+	#spoken = "";
+	/** Printed text that arrived since the last frame. */
+	#waiting = "";
+	#waitingStream: "stdout" | "stderr" = "stdout";
 	#stream: "stdout" | "stderr" | undefined;
 	#done = new Text();
 	#tail = new Text();
@@ -44,7 +46,14 @@ export class OutputView {
 		this.element.setAttribute("aria-label", "Output");
 	}
 
+	/** What has been shown since the last clear, shortened, for screen readers. */
+	get spoken(): string {
+		this.#write();
+		return this.#spoken;
+	}
+
 	get empty(): boolean {
+		this.#write();
 		return this.element.childElementCount === 0;
 	}
 
@@ -53,7 +62,7 @@ export class OutputView {
 		this.element.hidden = true;
 		this.element.setAttribute("aria-label", "Output");
 		this.#stream = undefined;
-		this.spoken = "";
+		this.#spoken = this.#waiting = "";
 	}
 
 	/** Shows the output the author saved in the page, labeled as saved. */
@@ -84,7 +93,20 @@ export class OutputView {
 		this.#settle();
 	}
 
+	/** Text can arrive thousands of times a second, so it shows once a frame. */
 	text({ stream, text }: EventOf<"text">): void {
+		if (stream !== this.#waitingStream) this.#write();
+		if (!this.#waiting) requestAnimationFrame(() => this.#write());
+		this.#waitingStream = stream;
+		this.#waiting += text;
+	}
+
+	/** Shows the text that's waiting. */
+	#write(): void {
+		const text = this.#waiting;
+		const stream = this.#waitingStream;
+		if (!text) return;
+		this.#waiting = "";
 		if (this.#stream !== stream) {
 			this.#stream = stream;
 			this.#line = "";
@@ -120,14 +142,29 @@ export class OutputView {
 	#rich(html: string): HTMLIFrameElement {
 		const frame = make("iframe", "rich", "rich");
 		frame.title = "Output";
-		frame.setAttribute("sandbox", "allow-same-origin allow-popups");
+		frame.setAttribute(
+			"sandbox",
+			"allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+		);
 		frame.srcdoc = `<!DOCTYPE html><base target="_blank"><style>${RICH_STYLE}</style><body>${html}`;
 		frame.addEventListener("load", () => {
 			const page = frame.contentDocument;
 			if (!page) return;
-			const { color, colorScheme } = getComputedStyle(this.element);
-			page.documentElement.style.colorScheme = colorScheme;
-			page.body.style.color = color;
+			const matchPage = () => {
+				const { color, colorScheme, fontFamily, fontSize, lineHeight } =
+					getComputedStyle(this.element);
+				page.documentElement.style.colorScheme = colorScheme;
+				Object.assign(page.body.style, {
+					color,
+					fontFamily,
+					fontSize,
+					lineHeight,
+				});
+			};
+			matchPage();
+			// layout.css gives the frame a transition too short to see, so this fires
+			// when the text around it changes color or size, whatever the reason.
+			frame.addEventListener("transitionend", matchPage);
 			const resize = () => {
 				frame.style.blockSize = `${page.documentElement.offsetHeight}px`;
 				this.#settle();
@@ -167,6 +204,7 @@ export class OutputView {
 	}
 
 	#add(element: Element): void {
+		this.#write();
 		// Anything printed after this starts a new piece of text.
 		this.#stream = undefined;
 		this.element.append(element);
@@ -174,8 +212,8 @@ export class OutputView {
 	}
 
 	#speak(text: string): void {
-		if (this.spoken.length < 300)
-			this.spoken = `${this.spoken}${text}\n`.slice(0, 300);
+		if (this.#spoken.length < 300)
+			this.#spoken = `${this.#spoken}${withoutColors(text)}\n`.slice(0, 300);
 	}
 
 	/** After a change: shows the panel, follows new text, and lets a keyboard scroll it. */

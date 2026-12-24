@@ -14,12 +14,13 @@ import {
 	indentUnit,
 	syntaxHighlighting,
 } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
 export interface Editor {
 	value: string;
+	setReadOnly(readOnly: boolean): void;
 	focus(): void;
 	selectAll(): void;
 }
@@ -79,9 +80,11 @@ const theme = EditorView.theme({
 });
 
 export function mountEditor(options: EditorOptions): Editor {
+	const readOnly = new Compartment();
 	const state = EditorState.create({
 		doc: options.original,
 		extensions: [
+			readOnly.of(EditorState.readOnly.of(false)),
 			history(),
 			drawSelection(),
 			bracketMatching(),
@@ -123,6 +126,11 @@ export function mountEditor(options: EditorOptions): Editor {
 		},
 		set value(code: string) {
 			view.dispatch({ changes: difference(this.value, code) });
+		},
+		setReadOnly(value) {
+			view.dispatch({
+				effects: readOnly.reconfigure(EditorState.readOnly.of(value)),
+			});
 		},
 		focus: () => view.focus(),
 		selectAll() {

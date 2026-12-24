@@ -41,10 +41,12 @@ export type RunEvent =
 			line: number | null;
 			/** The module an import couldn't find. */
 			missing: string | null;
+			/** Whether that module is part of Python. */
+			standard: boolean;
 	  }
-	/** Python, a package, or the server isn't available. The code didn't run. */
 	/** Something interrupted the code. It's worth saying unless the reader did. */
 	| { kind: "interrupted" }
+	/** Python, a package, or the server isn't available. The code didn't run. */
 	| { kind: "unavailable"; message: string; detail?: string | undefined };
 
 /** "restarted" is stopped too, but everything earlier runs defined is gone. */

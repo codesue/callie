@@ -23,6 +23,10 @@ Suzen was away for these.
 - **Output stops at 200,000 characters.** More would slow the page down, and the block says what's left out. The number is in `src/python/runner.py`.
 - **HTML results are off unless the author adds `rich-output`,** and then they show in a frame that can't run scripts. The other way is to show them in the page, which would let code change it.
 - **After a reader edits the code, a new figure's description says so.** The author's words may not fit it anymore.
+- **`asyncio.run(main())` runs as `await main()`.** An event loop is already running, so the real one fails, but it's how most async examples start. It only works outside of functions. The other way is to need `await` everywhere, and explain that.
+- **A task that outlives its run is canceled, unless its block has a `session`.** Its text would show up in whichever block runs next.
+- **Text shows the moment it's printed.** Callie used to hold some back during fast loops, and then a loop that hung never showed the rest. The page now does the holding, once a frame.
+- **Rich output has the block's font, but not a web font.** A frame can't use the page's web fonts, so it takes the next font in the list.
 - **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
 
 ### How it's built

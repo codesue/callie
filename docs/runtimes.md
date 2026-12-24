@@ -4,7 +4,7 @@ A block's Python runs in one of three places. The first is the default, and the 
 
 | Where | Set it with | Good for |
 | --- | --- | --- |
-| The reader's browser | Nothing | Most code. It works on any static site, and nothing leaves the page. |
+| The reader's browser | Nothing | Most code. It works on any static site, and Callie never sends the code anywhere. |
 | A Jupyter server | `jupyter-url` | Your own server, for a class or a team |
 | A Binder server | `binder` | Packages that need regular Python, such as full PyTorch, with nothing to host |
 
@@ -19,6 +19,10 @@ A block's own attribute wins. `runtime="pyodide"` brings one block back to the b
 ## In the browser
 
 Callie uses [Pyodide](https://pyodide.org) 314.0.8, which is Python 3.14.2 compiled to WebAssembly. The first Run downloads it from jsDelivr, 6.2 MB, and shows the progress. All of a page's blocks share it, and the browser keeps it for later visits.
+
+### What the code can reach
+
+Python here can do what a script on your page can do. It can ask other sites for data, if they allow it, and it can ask your own site for pages as the reader, with their cookies. Readers run code that they can see, but they may paste code from somewhere else. If your site has accounts, put runnable pages on a separate address that doesn't share its cookies.
 
 ### Packages
 
@@ -72,7 +76,7 @@ To avoid the CDN, host [a Pyodide release](https://github.com/pyodide/pyodide/re
 
 ### Stopping code
 
-Stop always works. Usually it ends Python and starts a new one, so every block loses its variables, and Callie says so.
+Stop works on any code, even a loop that never ends. Usually it ends Python and starts a new one, so every block loses its variables, and Callie says so.
 
 If your pages are [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated), Stop interrupts the code instead, as Ctrl+C does, and variables stay. That takes two headers, which some hosts can't set:
 

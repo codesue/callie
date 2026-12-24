@@ -11,9 +11,6 @@ import { dedent, megabytes, plural } from "./text.ts";
 
 export type CallieState = "idle" | "queued" | "loading" | "running";
 
-/** A second click this soon after Run is part of a double click, not a Stop. */
-const DOUBLE_CLICK = 400;
-
 /** In CSS pixels. */
 const NARROW = 480;
 
@@ -76,7 +73,6 @@ export class CalliePy extends Base {
 	#session: string | undefined;
 	#controller: AbortController | undefined;
 	#finished: Promise<void> = Promise.resolve();
-	#startedAt = 0;
 	/** Whether this block has run in its session since Python last started. */
 	#ran = false;
 	#figures = 0;
@@ -123,7 +119,7 @@ export class CalliePy extends Base {
 		if (!this.#ready) return;
 		if (name === "bare") this.#applyStyles();
 		else if (name === "session" && this.isConnected) this.#joinSession();
-		else this.#describe();
+		else for (const block of [this, ...this.#members()]) block.#describe();
 	}
 
 	// ---------- What a page can call ----------
@@ -218,12 +214,23 @@ export class CalliePy extends Base {
 		this.#showSaved();
 		this.#say(null);
 
-		this.#run.addEventListener("click", () => this.#runOrStop());
+		this.#run.addEventListener("click", (event) => {
+			// The second click of a double-click would undo the first.
+			if (event.detail > 1) return;
+			if (this.#controller) this.stop();
+			else this.run();
+		});
 		find(".reset").addEventListener("click", () => this.reset());
 		find(".copy").addEventListener("click", () => this.copy());
 		this.#input.addEventListener("input", () => {
 			renderCode(this.#source, this.#input.value);
 			this.#loadEditor();
+		});
+		this.#input.addEventListener("compositionstart", () => {
+			this.#composing = true;
+		});
+		this.#input.addEventListener("compositionend", () => {
+			this.#composing = false;
 		});
 		// Capturing, so it comes before the editor's own keys.
 		this.#code.addEventListener("keydown", (event) => this.#onKey(event), true);
@@ -287,9 +294,12 @@ export class CalliePy extends Base {
 		for (const member of members) member.#describe();
 	}
 
-	/** The blocks in this session, in the order they're on the page. */
+	/** The blocks that share this one's variables, in the order they're on the page. */
 	#members(): CalliePy[] {
-		const members = [...(sessions.get(this.#session ?? "") ?? [])];
+		const place = this.#place();
+		const members = [...(sessions.get(this.#session ?? "") ?? [])].filter(
+			(block) => place && CalliePy.runsIn(block, place),
+		);
 		return members.sort((a, b) =>
 			a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
 		);
@@ -326,6 +336,7 @@ export class CalliePy extends Base {
 			this.getAttribute("label") ?? "Python code block",
 		);
 		this.#input.readOnly = this.hasAttribute("readonly");
+		this.#editor?.setReadOnly(this.#input.readOnly);
 	}
 
 	#place(): Place | undefined {
@@ -338,13 +349,7 @@ export class CalliePy extends Base {
 
 	// ---------- Running ----------
 
-	#runOrStop(): void {
-		if (!this.#controller) this.run();
-		else if (performance.now() - this.#startedAt > DOUBLE_CLICK) this.stop();
-	}
-
 	async #runNow(signal: AbortSignal): Promise<void> {
-		this.#startedAt = performance.now();
 		this.#output.element.querySelector(".problem")?.remove();
 		let result: RunResult = "failed";
 		try {
@@ -418,13 +423,16 @@ export class CalliePy extends Base {
 			case "figure":
 				this.#output.figure(event, this.#figureAlt());
 				break;
-			case "error":
+			case "error": {
 				this.#output.error(event);
-				for (const hint of this.#hints(event)) this.#output.note(hint);
+				const hints = this.#hints(event);
+				for (const hint of hints) this.#output.note(hint);
+				const where = event.line ? ` on line ${event.line}` : "";
 				this.#speak(
-					`${event.type}${event.line ? ` on line ${event.line}` : ""}: ${event.message}`,
+					[`${event.type}${where}: ${event.message}`, ...hints].join("\n"),
 				);
 				break;
+			}
 			case "interrupted":
 				if (!this.#controller?.signal.aborted) {
 					const place = this.#place();
@@ -496,10 +504,14 @@ export class CalliePy extends Base {
 	}
 
 	/** Advice for errors that come from the page, not from the reader's code. */
-	#hints({ type, missing }: RunEvent & { kind: "error" }): string[] {
+	#hints({ type, missing, standard }: RunEvent & { kind: "error" }): string[] {
 		const place = this.#place();
 		if (missing && place && place.kind !== "pyodide")
 			return [`${missing} isn't installed on ${place.host}.`];
+		if (standard)
+			return [
+				`${missing} is part of Python, but it doesn't work in the browser.`,
+			];
 		if (missing) {
 			const listed = this.#packages.map(packageName);
 			return [
@@ -672,27 +684,27 @@ export class CalliePy extends Base {
 			console.warn("Callie couldn't load its editor.", error);
 			return;
 		}
-		const swap = () => {
-			if (!this.shadowRoot || this.#editor) return;
-			const input = this.#input;
-			const focused = this.shadowRoot.activeElement === input;
-			this.#editor = mountEditor({
-				parent: this.#code,
-				root: this.shadowRoot,
-				original: this.#original,
-				code: input.value,
-				selection: [input.selectionStart, input.selectionEnd],
-			});
-			this.#code.classList.add("editing");
-			this.#source.hidden = input.hidden = true;
-			if (focused) this.#editor.focus();
-		};
+		const input = this.#input;
 		// Swapping halfway through a composed character would lose it.
-		if (this.#composing)
-			this.#input.addEventListener("compositionend", () => setTimeout(swap), {
-				once: true,
-			});
-		else swap();
+		while (this.#composing)
+			await new Promise((done) =>
+				input.addEventListener("compositionend", () => setTimeout(done), {
+					once: true,
+				}),
+			);
+		if (!this.shadowRoot) return;
+		const focused = this.shadowRoot.activeElement === input;
+		this.#editor = mountEditor({
+			parent: this.#code,
+			root: this.shadowRoot,
+			original: this.#original,
+			code: input.value,
+			selection: [input.selectionStart, input.selectionEnd],
+		});
+		this.#editor.setReadOnly(input.readOnly);
+		this.#code.classList.add("editing");
+		this.#source.hidden = input.hidden = true;
+		if (focused) this.#editor.focus();
 	}
 
 	#composing = false;

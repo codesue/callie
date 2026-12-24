@@ -299,3 +299,68 @@ test("copies the code as it is now", async ({ page, browserName }) => {
 		"x = 2",
 	);
 });
+
+test("typing with an input method keeps every character", async ({
+	page,
+	browserName,
+}) => {
+	test.skip(browserName !== "chromium", "Only Chromium can act out composing.");
+	await open(page, block("# hi"));
+	const { host, code } = parts(page);
+	await code.click();
+	await page.keyboard.press("End");
+	const client = await page.context().newCDPSession(page);
+	for (const text of ["に", "にほ", "にほん", "にほんご"]) {
+		await client.send("Input.imeSetComposition", {
+			text,
+			selectionStart: text.length,
+			selectionEnd: text.length,
+		});
+		// Long enough for the editor to arrive partway through.
+		await page.waitForTimeout(150);
+	}
+	await client.send("Input.insertText", { text: "日本語" });
+	await expect(host.locator(".cm-content")).toBeVisible();
+	await expect(host).toHaveJSProperty("code", "# hi日本語");
+});
+
+test("readonly works before and after the editor arrives", async ({ page }) => {
+	await open(page, block("x = 1"));
+	const { host, code } = parts(page);
+	await code.click();
+	await page.keyboard.press("End");
+	await page.keyboard.type("0");
+	await expect(host.locator(".cm-content")).toBeVisible();
+	await host.evaluate((element) => element.setAttribute("readonly", ""));
+	await page.keyboard.type("9");
+	await expect(host).toHaveJSProperty("code", "x = 10");
+	await host.evaluate((element) => element.removeAttribute("readonly"));
+	await page.keyboard.type("5");
+	await expect(host).toHaveJSProperty("code", "x = 105");
+});
+
+test("shows where focus is, even in a bare block", async ({ page }) => {
+	await open(page, block("1", "bare") + block("2", "bare readonly"));
+	for (const index of [0, 1]) {
+		const { host, code } = parts(page, index);
+		const panel = host.locator(".block");
+		await expect(panel).toHaveCSS("outline-style", "none");
+		await code.focus();
+		await expect(panel).toHaveCSS("outline-style", "solid");
+	}
+});
+
+test("counts only blocks that really share variables", async ({ page }) => {
+	const server = 'session="a" jupyter-url="http://localhost:8890/"';
+	await open(page, block("1", 'session="a"') + block("2", server));
+	const about = (index: number) => parts(page, index).host.locator(".about");
+	await expect(about(0)).toHaveText("Keeps its variables between runs");
+	await expect(about(1)).toContainText("Keeps its variables between runs");
+	await parts(page, 1).host.evaluate((element) =>
+		element.removeAttribute("jupyter-url"),
+	);
+	for (const index of [0, 1])
+		await expect(about(index)).toHaveText(
+			"Shares variables with 1 other block (a)",
+		);
+});

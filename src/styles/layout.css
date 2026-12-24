@@ -45,6 +45,12 @@ p {
 	font-family: monospace;
 }
 
+/* The whole block shows that its code has focus, because the field inside can't. */
+.block:has(.input:focus-visible, .cm-focused) {
+	outline: 2px solid var(--callie-focus, var(--_accent, currentColor));
+	outline-offset: 2px;
+}
+
 .source,
 .input {
 	grid-area: 1 / 1;
@@ -170,9 +176,13 @@ button,
 	block-size: auto;
 }
 
+/* Nothing moves. The transition tells output.ts that a color or size changed. */
 .output iframe {
 	inline-size: 100%;
 	border: 0;
+	transition:
+		color 1ms,
+		font-size 1ms !important;
 }
 
 .spoken {

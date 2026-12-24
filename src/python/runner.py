@@ -2,21 +2,24 @@
 
 The same file runs inside Pyodide and inside a Jupyter kernel, so a block
 behaves the same way in both. The host passes `emit`, a function that takes
-one JSON string for each event.
+one JSON string for each event. It can also pass `streams`, files by the names
+"stdout" and "stderr", if it has a better way to send text.
 """
 
 import ast
+import asyncio
 import base64
 import builtins
+import contextvars
 import importlib.abc
 import importlib.util
 import inspect
 import io
+import itertools
 import json
 import linecache
 import os
 import sys
-import time
 import traceback
 import types
 
@@ -48,17 +51,18 @@ class _BackendFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         exec(BACKEND_SOURCE, module.__dict__)
 
 
+# The module whose code is running. An asyncio task keeps the one it started in.
+_module = contextvars.ContextVar("callie_module", default=None)
+
+
 class _Stream(io.TextIOBase):
-    """Sends text as it's written, but at most about 50 times a second in a tight loop."""
+    """Sends text the moment it's written, because code that hangs next can't send it later."""
 
     encoding = "utf-8"
 
     def __init__(self, runner, name):
         self.runner = runner
         self.name = name
-        self.held = []
-        self.credit = 100.0
-        self.last = self.sent = time.monotonic()
 
     def writable(self):
         return True
@@ -66,29 +70,20 @@ class _Stream(io.TextIOBase):
     def write(self, text):
         if not isinstance(text, str):
             raise TypeError(f"write() argument must be str, not {type(text).__name__}")
-        if not text:
-            return 0
-        self.held.append(text)
-        now = time.monotonic()
-        self.credit = min(100.0, self.credit + (now - self.last) * 50)
-        self.last = now
-        if self.credit >= 1 and ("\n" in text or now - self.sent > 0.1):
-            self.credit -= 1
-            self.flush()
+        if text:
+            self.runner.send_text(self.name, text)
         return len(text)
 
     def flush(self):
-        if self.held:
-            text = "".join(self.held)
-            self.held.clear()
-            self.sent = time.monotonic()
-            self.runner.send_text(self.name, text)
+        self.runner.flush_text()
 
 
 class Runner:
-    def __init__(self, emit):
+    def __init__(self, emit, streams=None):
         self._emit = emit
+        self._streams = streams or {}
         self._sessions = {}
+        self._sources = {}
         self._files = set()
         self._written = 0
         self._current = None
@@ -105,7 +100,10 @@ class Runner:
         self._files.add(filename)
         # Tracebacks read source lines from here. No mtime means it's never checked against a file.
         lines = [line + "\n" for line in source.split("\n")]
-        linecache.cache[filename] = (len(source), None, lines, filename)
+        # Every session has a <block 1>, so put back the lines of all of this session's blocks.
+        sources = {} if session is None else self._sources.setdefault(session, {})
+        sources[filename] = (len(source), None, lines, filename)
+        linecache.cache.update(sources)
         module = self._module(session)
         try:
             parts = self._compile(source, filename)
@@ -123,11 +121,22 @@ class Runner:
     def send_text(self, name, text):
         if self._written >= MAX_OUTPUT:
             return
-        room = MAX_OUTPUT - self._written
+        # A task from an earlier run is still going, and this isn't its block.
+        if _module.get() not in (None, self._current):
+            return
+        text = text[: MAX_OUTPUT - self._written]
         self._written += len(text)
-        self.send("text", stream=name, text=text[:room])
+        if name in self._streams:
+            self._streams[name].write(text)
+        else:
+            self.send("text", stream=name, text=text)
         if self._written >= MAX_OUTPUT:
+            self.flush_text()
             self.send("cut", limit=MAX_OUTPUT)
+
+    def flush_text(self):
+        for stream in self._streams.values():
+            stream.flush()
 
     # Running.
 
@@ -143,7 +152,7 @@ class Runner:
 
     def _compile(self, source, filename):
         """The statements, and the last expression on its own if its value should show."""
-        tree = ast.parse(source, filename)
+        tree = _AwaitRuns().visit(ast.parse(source, filename))
         flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
         value = None
         if tree.body and isinstance(tree.body[-1], ast.Expr):
@@ -186,19 +195,29 @@ class Runner:
             undo()
 
     def _enter(self, module):
-        before = sys.stdout, sys.stderr, sys.modules.get("__main__"), builtins.input
+        before = (
+            sys.stdout,
+            sys.stderr,
+            sys.modules.get("__main__"),
+            builtins.input,
+            asyncio.run,
+        )
         sys.stdout = _Stream(self, "stdout")
         sys.stderr = _Stream(self, "stderr")
         sys.modules["__main__"] = module
         builtins.input = _no_input
+        asyncio.run = _explain_run(asyncio.run)
         self._current = module
+        _module.set(module)
         self._close_figures()
 
         def undo():
-            sys.stdout.flush()
-            sys.stderr.flush()
+            self.flush_text()
             self._close_figures()
-            sys.stdout, sys.stderr, main, builtins.input = before
+            if module not in self._sessions.values():
+                _cancel_tasks(module)
+            _module.set(None)
+            sys.stdout, sys.stderr, main, builtins.input, asyncio.run = before
             if main is not None:
                 sys.modules["__main__"] = main
 
@@ -209,13 +228,15 @@ class Runner:
     def _show_value(self, value, rich):
         if value is None:
             return
-        self._flush()
+        self.flush_text()
+        figures = self._open_figures()
         if _is_figure(value):
-            if not any(value is figure for figure in self._shown):
+            # An open figure is about to show anyway, in its turn.
+            if not any(value is figure for figure in figures + self._shown):
                 self._send_figure(value)
             return
         # plt.plot() and friends return handles that say nothing next to the figure itself.
-        if _is_plot_handle(value) and self._open_figures():
+        if figures and _is_plot_handle(value):
             return
         details = {}
         if rich and callable(getattr(value, "_repr_html_", None)):
@@ -235,11 +256,9 @@ class Runner:
 
     def show_figures(self):
         """Sends every open figure to the page and closes it."""
-        figures = self._open_figures()
-        if figures:
-            self._flush()
-            for figure in figures:
-                self._send_figure(figure)
+        self.flush_text()
+        for figure in self._open_figures():
+            self._send_figure(figure)
         self._close_figures()
 
     def _close_figures(self):
@@ -260,16 +279,15 @@ class Runner:
             height=int.from_bytes(png[20:24], "big") // 2,
         )
 
-    def _flush(self):
-        sys.stdout.flush()
-        sys.stderr.flush()
-
     # Reporting errors.
 
     def _report(self, error):
-        self._flush()
+        self.flush_text()
         self._close_figures()
         if isinstance(error, SystemExit):
+            # As in a terminal, a message goes to stderr, and a number is only a status.
+            if error.code is not None and not isinstance(error.code, int):
+                self.send_text("stderr", f"{error.code}\n")
             return
         if isinstance(error, (KeyboardInterrupt, GeneratorExit)) or (
             type(error).__name__ == "CancelledError"
@@ -297,6 +315,7 @@ class Runner:
             traceback="".join(details.format()).rstrip("\n"),
             line=line if isinstance(line, int) else None,
             missing=missing,
+            standard=missing in sys.stdlib_module_names,
         )
 
     def _trim(self, details):
@@ -316,6 +335,60 @@ class Runner:
             self._trim(inner)
 
 
+class _AwaitRuns(ast.NodeTransformer):
+    """Turns asyncio.run(main()) into await main(), since an event loop is already running.
+
+    That's only possible outside of functions, which is where scripts have it.
+    """
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        function = node.func
+        if (
+            isinstance(function, ast.Attribute)
+            and function.attr == "run"
+            and isinstance(function.value, ast.Name)
+            and function.value.id == "asyncio"
+            and len(node.args) == 1
+            and not isinstance(node.args[0], ast.Starred)
+        ):
+            return ast.copy_location(ast.Await(node.args[0]), node)
+        return node
+
+    def _leave(self, node):
+        return node
+
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = _leave
+    visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = _leave
+
+
+def _explain_run(run):
+    def explain(main, **options):
+        # Another thread can still have a loop of its own.
+        if asyncio._get_running_loop() is None:
+            return run(main, **options)
+        if inspect.iscoroutine(main):
+            main.close()
+        raise RuntimeError(
+            "asyncio.run() doesn't work inside a function here. Use await instead."
+        )
+
+    return explain
+
+
+def _cancel_tasks(module):
+    """Ends the tasks a run left behind, when no later run can reach them."""
+    try:
+        tasks = asyncio.all_tasks() - {asyncio.current_task()}
+    except RuntimeError:
+        return
+    for task in tasks:
+        # Python 3.12 is the first that can say. Before that, they only go quiet.
+        context = task.get_context() if hasattr(task, "get_context") else {}
+        if context.get(_module) is module:
+            task.cancel()
+
+
 def _ends_with_semicolon(source, statement):
     lines = source.split("\n")[statement.end_lineno - 1 :]
     first = lines[0].encode()[statement.end_col_offset :].decode()
@@ -329,8 +402,8 @@ def _is_figure(value):
 
 def _is_plot_handle(value):
     if isinstance(value, (list, tuple)) or type(value).__name__ == "ndarray":
-        items = list(value.flat) if hasattr(value, "flat") else list(value)
-        return bool(items) and any(_is_plot_handle(item) for item in items[:20])
+        items = itertools.islice(getattr(value, "flat", value), 20)
+        return any(_is_plot_handle(item) for item in items)
     return type(value).__module__.startswith("matplotlib.")
 
 

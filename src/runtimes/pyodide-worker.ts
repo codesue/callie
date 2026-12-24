@@ -186,7 +186,7 @@ async function install(
 			await installOne(python, requirement);
 			installed.add(requirement);
 		} catch (error) {
-			return explain(requirement, String(error));
+			return explain(python, requirement, String(error));
 		}
 	}
 	return undefined;
@@ -219,7 +219,14 @@ function isLoaded(python: PyodideAPI, name: string): boolean {
 	);
 }
 
+/** What Pyodide has under a name, whatever its capitals and dashes. */
+function builtIn(python: PyodideAPI, name: string): string | undefined {
+	return python.lockfile.packages[name.toLowerCase().replace(/[-_.]+/g, "-")]
+		?.version;
+}
+
 function explain(
+	python: PyodideAPI,
 	requirement: string,
 	detail: string,
 ): { message: string; detail: string } {
@@ -229,9 +236,16 @@ function explain(
 	const blocker = /can't find a pure python 3 wheel for:? '?([\w.-]+)/i.exec(
 		detail,
 	)?.[1];
+	const asked = requirement.replace(/\s+/g, "");
+	const pinned = /[=<>~!]/.test(asked) && !asked.includes("://");
+	const version = builtIn(python, name);
 	let message = `Couldn't install ${name}. ${reason.replace(/^\w+Error: /, "")}`;
 	if (problem === "offline")
 		message = `Couldn't download ${name}. Check your connection, then press Run to try again.`;
+	else if (pinned && version)
+		message = `${asked} isn't available in the browser. The version that runs here is ${version}.`;
+	else if (pinned && blocker?.toLowerCase() === name.toLowerCase())
+		message = `PyPI has no version of ${name} that matches ${asked} and runs in the browser.`;
 	else if (blocker)
 		message =
 			blocker.toLowerCase() === name.toLowerCase()

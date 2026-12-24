@@ -108,7 +108,7 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods, a `code` propert
 - Code in the browser can't open sockets, start threads or subprocesses, or use a package that has no WebAssembly build. The block says so when that's the reason a package won't install.
 - Without two extra headers, stopping code also ends every block's variables. The [runtimes guide](docs/runtimes.md#stopping-code) explains why.
 - PyTorch in the browser is an experiment with an unofficial build. For anything serious, use a server.
-- `input()` doesn't work.
+- `input()` doesn't work. `asyncio.run()` works outside of functions, but not inside them, where the block says to use `await`.
 
 ## Contributing
 

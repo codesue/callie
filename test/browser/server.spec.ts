@@ -268,6 +268,39 @@ test("gives up on a server that goes quiet", async ({ page }) => {
 	await expect(run).toBeVisible();
 });
 
+test("stops while it connects, and leaves no kernel behind", async ({
+	page,
+}) => {
+	const kernels: string[] = [];
+	await page.routeWebSocket(/\/api\/kernels\//, (socket) => {
+		kernels.push(/kernels\/([\w-]+)/.exec(socket.url())?.[1] ?? "");
+	});
+	await open(page, block("1", onServer, SAVED));
+	const { run, stop, output, status } = parts(page);
+	await run.click();
+	await agree(page);
+	await expect(status).toHaveText("Connecting to localhost:8890");
+	await expect.poll(() => kernels.length).toBe(1);
+	expect(await exists(page, kernels[0] ?? "")).toBe(true);
+	await stop.click();
+	await expect(status).toHaveText("Stopped", { timeout: 1000 });
+	await expect(run).toBeVisible();
+	await expect(output).toContainText("saved");
+	await expect.poll(() => exists(page, kernels[0] ?? "")).toBe(false);
+});
+
+test("shows text while code is busy on the server", async ({ page }) => {
+	const code =
+		"import time\nfor i in range(300):\n    print(i)\nprint('last', end='')\ntime.sleep(30)";
+	await open(page, block(code, onServer));
+	const { run, stop, output, status } = parts(page);
+	await run.click();
+	await agree(page);
+	await expect(output).toContainText("299\nlast");
+	await stop.click();
+	await expect(status).toHaveText("Stopped");
+});
+
 test("starts a server through Binder", async ({ page }) => {
 	await open(page, block("6 * 7", onBinder("codesue/callie"), SAVED));
 	const { run, host, output, status } = parts(page);

@@ -106,6 +106,24 @@ test("says plainly when a package can't run in the browser", async ({
 	);
 });
 
+test("names the version that runs when a pin can't be met", async ({
+	page,
+}) => {
+	await open(
+		page,
+		block("import numpy", 'packages="numpy==1.26.4"') +
+			block("import humanize", 'packages="humanize==0.0.1"'),
+	);
+	await parts(page, 0).run.click();
+	await expect(parts(page, 0).output).toContainText(
+		/numpy==1\.26\.4 isn't available in the browser\. The version that runs here is \d+\.\d+/,
+	);
+	await parts(page, 1).run.click();
+	await expect(parts(page, 1).output).toContainText(
+		"PyPI has no version of humanize that matches humanize==0.0.1 and runs in the browser.",
+	);
+});
+
 test("tells a bad connection from a bad package name", async ({ page }) => {
 	await open(
 		page,
@@ -203,6 +221,55 @@ plt.bar(["Io", "Europa"], [1, 2])`;
 			"Figure 1, from edited code. The original showed: Saved description",
 		),
 	).toBeVisible();
+});
+
+test("shows a figure once when it's also the last value", async ({ page }) => {
+	const code =
+		"import matplotlib.pyplot as plt\n\nfirst, ax = plt.subplots()\nsecond, ax = plt.subplots()\nfirst";
+	await open(
+		page,
+		block(code, 'packages="matplotlib" figure-alt="One | Two"') +
+			block(
+				"import numpy as np\nnp.zeros((12000, 12000), dtype='int8')",
+				'packages="numpy"',
+			),
+	);
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output.getByRole("img")).toHaveCount(2);
+	await expect(output.getByRole("img", { name: "One" })).toBeVisible();
+	await expect(output.getByRole("img", { name: "Two" })).toBeVisible();
+	await expect(run).toBeVisible();
+	await expect(output.getByRole("img")).toHaveCount(2);
+	// A big array shows as fast as a small one.
+	const big = parts(page, 1);
+	await big.run.click();
+	await expect(big.status).toHaveText("Running");
+	await expect(big.output).toContainText("array([[0", { timeout: 4000 });
+});
+
+test("rich HTML follows the page's colors and fonts", async ({ page }) => {
+	const code =
+		"class Table:\n    def _repr_html_(self):\n        return '<table><tr><td>1</td></tr></table>'\n\nTable()";
+	// The colors follow even for readers who turn motion off.
+	await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+	await open(page, block(code, "rich-output"), {
+		head: "<style>:root { color-scheme: light dark; } callie-py { --callie-font-body: Georgia; --callie-text-small: 20px; }</style>",
+	});
+	const { host, run, output } = parts(page);
+	await run.click();
+	const cell = output.frameLocator("iframe").getByText("1");
+	await expect(cell).toHaveCSS("color", "rgb(31, 30, 28)");
+	await expect(cell).toHaveCSS("font-family", "Georgia");
+	await expect(cell).toHaveCSS("font-size", "20px");
+	await page.emulateMedia({ colorScheme: "dark" });
+	const ink = await output.evaluate(
+		(element) => getComputedStyle(element).color,
+	);
+	expect(ink).not.toBe("rgb(31, 30, 28)");
+	await expect(cell).toHaveCSS("color", ink);
+	await host.evaluate((element) => element.setAttribute("theme", "light"));
+	await expect(cell).toHaveCSS("color", "rgb(31, 30, 28)");
 });
 
 test("shows rich HTML only when the author asks for it", async ({ page }) => {

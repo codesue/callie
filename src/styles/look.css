@@ -32,11 +32,6 @@
 	border-radius: var(--_radius);
 }
 
-.block:has(.input:focus-visible, .cm-focused) {
-	outline: 2px solid var(--callie-focus, var(--_accent));
-	outline-offset: 2px;
-}
-
 .about {
 	padding: calc(var(--_space) * 0.75) var(--_space) 0;
 	color: var(--_muted);

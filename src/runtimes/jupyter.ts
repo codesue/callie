@@ -31,10 +31,15 @@ const MIME = "application/vnd.callie+json";
 
 const SETUP = `
 def _callie_setup(source):
+    import sys
     from IPython.display import publish_display_data
     space = {"__name__": "callie_runner"}
     exec(compile(source, "callie_runner.py", "exec"), space)
-    return space["Runner"](lambda event: publish_display_data({"${MIME}": event}))
+    # The kernel sends text in batches from a thread, so text shows while code is busy.
+    return space["Runner"](
+        lambda event: publish_display_data({"${MIME}": event}),
+        {"stdout": sys.stdout, "stderr": sys.stderr},
+    )
 `;
 
 interface Message {
@@ -111,7 +116,7 @@ class Kernel {
 				const { data = {} } = content;
 				if (header.msg_type === "display_data" && data[MIME])
 					onEvent(JSON.parse(data[MIME]));
-				// Text from subprocesses, which don't write through the runner.
+				// What the code prints, and text from subprocesses.
 				else if (header.msg_type === "stream" && content.text)
 					onEvent({
 						kind: "text",
@@ -179,7 +184,7 @@ export class JupyterRuntime implements Runtime {
 		this.#place = place;
 		// A kernel nobody can reach again would only use up the server's memory.
 		addEventListener("pagehide", () => {
-			if (this.#kernel) this.#delete(this.#kernel);
+			if (this.#kernel) this.#delete(this.#kernel.id);
 		});
 	}
 
@@ -199,9 +204,13 @@ export class JupyterRuntime implements Runtime {
 			if (event.kind === "error" || event.kind === "unavailable") failed = true;
 			host.onEvent(event);
 		};
-		let kernel: Kernel;
+		let kernel: Kernel | undefined;
 		try {
-			kernel = await this.#connect(host);
+			// After Stop, connecting cleans up after itself without anyone waiting.
+			kernel = await Promise.race([
+				this.#connect(host),
+				aborted(signal).then(() => undefined),
+			]);
 		} catch (error) {
 			if (signal.aborted) return "stopped";
 			console.warn(`Callie couldn't use ${this.#place.host}.`, error);
@@ -212,12 +221,13 @@ export class JupyterRuntime implements Runtime {
 			onEvent({ kind: "unavailable", message, detail: String(error) });
 			return "failed";
 		}
-		if (signal.aborted) return "stopped";
+		if (signal.aborted || !kernel) return "stopped";
 
 		onEvent({ kind: "running" });
 		this.#hasState = true;
+		const { id } = kernel;
 		// Jupyter doesn't close the connection when it shuts a kernel down.
-		const check = setInterval(() => this.#closeIfGone(kernel), CHECK_EVERY);
+		const check = setInterval(() => this.#checkOn(id), CHECK_EVERY);
 		const running = this.#execute(kernel, request, onEvent);
 		const finished = running.catch(() => {
 			if (signal.aborted) return;
@@ -230,7 +240,7 @@ export class JupyterRuntime implements Runtime {
 		await Promise.race([finished, aborted(signal)]);
 		clearInterval(check);
 		if (!signal.aborted) return failed ? "failed" : "done";
-		return this.#stop(kernel, finished);
+		return this.#stop(id, finished);
 	}
 
 	async #execute(
@@ -253,17 +263,18 @@ export class JupyterRuntime implements Runtime {
 		if (waiting) await kernel.execute("await _callie_pending", onEvent);
 	}
 
-	async #stop(kernel: Kernel, finished: Promise<void>): Promise<RunResult> {
+	async #stop(id: string, finished: Promise<void>): Promise<RunResult> {
 		const wait = new Promise<false>((done) =>
 			setTimeout(() => done(false), INTERRUPT_GRACE),
 		);
-		try {
-			await this.#request("POST", `api/kernels/${kernel.id}/interrupt`);
-			if (await Promise.race([finished.then(() => true), wait]))
-				return "stopped";
-		} catch {
-			// The server is gone, and the running code with it.
-		}
+		const interrupted = this.#request("POST", `api/kernels/${id}/interrupt`)
+			.then(() => finished)
+			.then(
+				() => true,
+				// The server is gone, and the running code with it.
+				() => false,
+			);
+		if (await Promise.race([interrupted, wait])) return "stopped";
 		this.#lose();
 		return "restarted";
 	}
@@ -271,7 +282,7 @@ export class JupyterRuntime implements Runtime {
 	/** Ends the kernel, and tells every block that its variables are gone. */
 	#lose(): void {
 		if (this.#kernel) {
-			this.#delete(this.#kernel);
+			this.#delete(this.#kernel.id);
 			this.#kernel.close();
 		}
 		this.#kernel = undefined;
@@ -282,18 +293,18 @@ export class JupyterRuntime implements Runtime {
 	// ---------- Connecting ----------
 
 	/** Closes a kernel that the server no longer has. A server out of reach may be back. */
-	async #closeIfGone(kernel: Kernel): Promise<void> {
+	async #checkOn(id: string): Promise<void> {
 		try {
-			await this.#request("GET", `api/kernels/${kernel.id}`);
+			await this.#request("GET", `api/kernels/${id}`);
 		} catch {
 			await this.#request("GET", "api").then(
-				() => kernel.close(),
+				() => this.#kernel?.id === id && this.#kernel.close(),
 				() => {},
 			);
 		}
 	}
 
-	#delete({ id }: Kernel): void {
+	#delete(id: string): void {
 		fetch(this.#address(`api/kernels/${id}`), {
 			...this.#options("DELETE"),
 			// Lets this finish after the page is gone.
@@ -301,7 +312,9 @@ export class JupyterRuntime implements Runtime {
 		}).catch(() => {});
 	}
 
+	/** Stopping doesn't cancel this, so each step that takes time checks the signal after. */
 	async #connect(host: RunHost): Promise<Kernel> {
+		const { signal } = host;
 		host.onEvent({
 			kind: "loading",
 			label: `Connecting to ${this.#place.host}`,
@@ -313,19 +326,30 @@ export class JupyterRuntime implements Runtime {
 				await this.#request("GET", `api/kernels/${kernel.id}`);
 				if (kernel.open) return kernel;
 				// The connection dropped, but the kernel still has its variables.
-				this.#kernel = await this.#openKernel(kernel.id);
-				return this.#kernel;
-			} catch {
+				const again = await this.#openKernel(kernel.id);
+				if (signal.aborted) again.close();
+				signal.throwIfAborted();
+				this.#kernel = again;
+				return again;
+			} catch (error) {
+				if (signal.aborted) throw error;
 				this.#lose();
 				// Binder's servers go away for good. The next one has a new address.
 				if (this.#place.kind === "binder") this.#url = "";
 			}
 		}
 		if (!this.#url) await this.#findServer(host);
-		const kernel = await this.#startKernel(host);
-		await this.#prepare(kernel);
-		this.#kernel = kernel;
-		return kernel;
+		const id = await this.#startKernel(host);
+		try {
+			signal.throwIfAborted();
+			const kernel = await this.#openKernel(id);
+			await this.#prepare(kernel, signal);
+			this.#kernel = kernel;
+			return kernel;
+		} catch (error) {
+			this.#delete(id);
+			throw error;
+		}
 	}
 
 	async #findServer({ onEvent, signal }: RunHost): Promise<void> {
@@ -345,7 +369,8 @@ export class JupyterRuntime implements Runtime {
 		this.#url = url.href.replace(/\/*$/, "/");
 	}
 
-	async #startKernel(host: RunHost): Promise<Kernel> {
+	/** Resolves with the new kernel's id. */
+	async #startKernel(host: RunHost): Promise<string> {
 		// Jupyter leaves the header that lets a page read an answer off its
 		// refusals, so a missing token looks like a server that isn't there. This
 		// address needs no token, so it tells the two apart.
@@ -356,17 +381,15 @@ export class JupyterRuntime implements Runtime {
 			const response = await fetch(this.#address("api/kernels"), {
 				...this.#options("POST"),
 				body: "{}",
-				signal: AbortSignal.any([
-					host.signal,
-					AbortSignal.timeout(ANSWER_LIMIT),
-				]),
+				// Not the reader's signal: a kernel that starts anyway has to be deleted.
+				signal: AbortSignal.timeout(ANSWER_LIMIT),
 			}).catch((error: unknown) => {
 				if (error instanceof TypeError) return undefined;
 				throw error;
 			});
 			if (response?.ok) {
 				const { id } = (await response.json()) as { id: string };
-				return this.#openKernel(id);
+				return id;
 			}
 			const refused =
 				!response || response.status === 401 || response.status === 403;
@@ -403,22 +426,30 @@ export class JupyterRuntime implements Runtime {
 	}
 
 	/** Puts the runner in the kernel. */
-	async #prepare(kernel: Kernel): Promise<void> {
+	async #prepare(kernel: Kernel, signal: AbortSignal): Promise<void> {
 		const { promise: late, reject } = Promise.withResolvers<never>();
-		const timer = setTimeout(() => {
-			reject(
-				new ServerProblem(
-					`${this.#place.host} isn't answering. Press Run to try again.`,
+		const timer = setTimeout(
+			() =>
+				reject(
+					new ServerProblem(
+						`${this.#place.host} isn't answering. Press Run to try again.`,
+					),
 				),
-			);
-			this.#delete(kernel);
-			kernel.close();
-		}, ANSWER_LIMIT);
+			ANSWER_LIMIT,
+		);
 		const ready = kernel.execute(
 			`${SETUP}\n_callie = _callie_setup(${quote(runnerSource)})`,
 			() => {},
 		);
-		await Promise.race([ready, late]).finally(() => clearTimeout(timer));
+		try {
+			await Promise.race([ready, late, aborted(signal)]);
+			signal.throwIfAborted();
+		} catch (error) {
+			kernel.close();
+			throw error;
+		} finally {
+			clearTimeout(timer);
+		}
 	}
 
 	#address(path: string): string {
