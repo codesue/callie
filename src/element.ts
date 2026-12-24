@@ -734,17 +734,10 @@ export class CalliePy extends Base {
 		);
 	}
 
-	/** Sets the text beside Run. Null brings back the shortcut hint. */
+	/** Sets the text beside Run. Null clears it. */
 	#say(text: string | null): void {
 		this.#status.classList.toggle("message", text !== null);
-		if (text !== null) {
-			this.#status.textContent = text;
-			return;
-		}
-		const hint = document.createElement("kbd");
-		hint.className = "hint";
-		hint.textContent = "Shift+Enter";
-		this.#status.replaceChildren(hint);
+		this.#status.textContent = text;
 	}
 
 	#lastTopic = "";

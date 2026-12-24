@@ -27,8 +27,7 @@ Callie reads only names that start with `--callie-`. Names such as `--accent` me
 | `--callie-accent-ink` | Text on the Run button | Dark ink |
 | `--callie-ink` | Code and output | Ink |
 | `--callie-ink-muted` | Labels, messages, comments, and quiet buttons | Muted ink |
-| `--callie-surface` | The panel | Warm off-white |
-| `--callie-paper` | The Stop button and the token field | The page's paper |
+| `--callie-surface` | The panel, the Stop button, and the token field | Warm off-white |
 | `--callie-rule` | Borders and lines | Pale rule |
 | `--callie-error` | The line that names an error | Coral |
 | `--callie-focus` | Focus outlines | The accent |

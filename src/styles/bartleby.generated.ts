@@ -2,7 +2,6 @@
 
 /** Design values from the installed bartleby.css. */
 export const BARTLEBY: Record<string, string> = {
-	"paper": "light-dark(#ffffff, #262421)",
 	"surface": "light-dark(#f7f6f3, #302d29)",
 	"rule": "light-dark(#e8e6e1, #423e39)",
 	"ink": "light-dark(#1f1e1c, #eeeae3)",

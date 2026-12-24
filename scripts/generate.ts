@@ -13,7 +13,6 @@ const note =
 
 /** The Bartleby custom properties Callie builds in. */
 const TOKENS = [
-	"paper",
 	"surface",
 	"rule",
 	"ink",

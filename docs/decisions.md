@@ -27,6 +27,7 @@ Suzen was away for these.
 - **A task that outlives its run is canceled, unless its block has a `session`.** Its text would show up in whichever block runs next.
 - **Text shows the moment it's printed.** Callie used to hold some back during fast loops, and then a loop that hung never showed the rest. The page now does the holding, once a frame.
 - **Rich output has the block's font, but not a web font.** A frame can't use the page's web fonts, so it takes the next font in the list.
+- **Shift+Enter isn't written beside Run.** Suzen found it distracting. The shortcut works, screen readers announce it, and the README names it.
 - **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
 
 ### How it's built

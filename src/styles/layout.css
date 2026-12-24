@@ -139,10 +139,6 @@ button,
 	overflow-wrap: anywhere;
 }
 
-.hint {
-	white-space: nowrap;
-}
-
 /* In a narrow block, a message gets a line of its own under the buttons. */
 .narrow .status.message {
 	flex-basis: 100%;
@@ -194,12 +190,7 @@ button,
 	white-space: nowrap;
 }
 
-/* The hint names a key that phones don't have. */
 @media (pointer: coarse) {
-	.hint {
-		display: none;
-	}
-
 	/* iOS zooms in on fields with text smaller than this. */
 	.code {
 		font-size: max(1em, 16px);

@@ -1,5 +1,5 @@
 /*
- * The Bartleby look: one quiet panel on the page's paper. Every value a page
+ * The Bartleby look: one quiet panel on the page. Every value a page
  * might want to change is a --callie-* property. The --_ names hold the
  * defaults, which scripts/generate.ts reads from bartleby.css.
  */
@@ -9,7 +9,6 @@
 	--_ink: var(--callie-ink, var(--bartleby-ink));
 	--_muted: var(--callie-ink-muted, var(--bartleby-ink-muted));
 	--_comment: var(--_muted);
-	--_paper: var(--callie-paper, var(--bartleby-paper));
 	--_surface: var(--callie-surface, var(--bartleby-surface));
 	--_rule: var(--callie-border-width, 1px) solid
 		var(--callie-rule, var(--bartleby-rule));
@@ -116,7 +115,7 @@ button:hover {
 .stop,
 .stop:hover {
 	color: var(--callie-stop-ink, var(--_ink));
-	background: var(--callie-stop-background, var(--_paper));
+	background: var(--callie-stop-background, var(--_surface));
 	border-color: var(--callie-rule, var(--bartleby-rule));
 }
 
@@ -127,10 +126,6 @@ button:hover {
 
 .status {
 	color: var(--_muted);
-}
-
-kbd {
-	font: inherit;
 }
 
 .progress {
@@ -159,12 +154,16 @@ kbd {
 	border-block-start: var(--_rule);
 }
 
+.ask p {
+	margin-block-end: calc(var(--_space) * 0.5);
+}
+
 .ask input {
 	min-block-size: var(--callie-control-size, var(--bartleby-control-size));
 	inline-size: 100%;
 	padding: 0 calc(var(--_space) * 0.75);
 	color: var(--_ink);
-	background: var(--_paper);
+	background: var(--_surface);
 	border: var(--_rule);
 	border-radius: var(--callie-radius-control, var(--bartleby-radius-sm));
 	font: inherit;

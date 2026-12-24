@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { block, expect, open, parts, test, type } from "./helpers.ts";
 
 const read = (path: string) =>
@@ -120,6 +120,21 @@ test("keeps typing, indentation, and undo through the editor's arrival", async (
 	expect(await text()).toBe("def f():\n    return 1");
 });
 
+test("Shift+Enter runs a block without a label that says so", async ({
+	page,
+}) => {
+	await open(page, block("6 * 7"));
+	const { host, run, code, output, status } = parts(page);
+	await expect(status).toBeEmpty();
+	await expect(run).toHaveAttribute("aria-keyshortcuts", "Shift+Enter");
+	await expect(code).toHaveAccessibleDescription("Press Shift+Enter to run.");
+	await code.focus();
+	await page.keyboard.press("Shift+Enter");
+	await expect(output).toHaveText("42");
+	await expect(status).toBeEmpty();
+	await expect(host).toHaveJSProperty("code", "6 * 7");
+});
+
 test("tells screen readers what happened", async ({ page }) => {
 	await open(page, block("print('two', 'moons')") + block("1 / 0"));
 	const [ok, broken] = [parts(page, 0), parts(page, 1)];
@@ -164,6 +179,50 @@ for (const scheme of ["light", "dark"] as const) {
 		expect(await fits()).toBe(true);
 	});
 }
+
+/** How much an element's text stands out from its own solid background, from 1 to 21. */
+function contrast(part: Locator): Promise<number> {
+	return part.evaluate((element) => {
+		const { color, backgroundColor } = getComputedStyle(element);
+		const [text = 0, behind = 0] = [color, backgroundColor].map((value) => {
+			const [red = 0, green = 0, blue = 0, alpha = 1] = (
+				value.match(/[\d.]+/g) ?? []
+			).map(Number);
+			if (alpha !== 1) throw new Error(`${value} isn't solid`);
+			const [r = 0, g = 0, b = 0] = [red, green, blue].map((part) => {
+				const share = part / 255;
+				return share <= 0.04045
+					? share / 12.92
+					: ((share + 0.055) / 1.055) ** 2.4;
+			});
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		});
+		return (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
+	});
+}
+
+test("Run and Stop are readable in every look", async ({ page }) => {
+	const loop = "while True:\n    pass";
+	for (const colorScheme of ["light", "dark"] as const) {
+		await page.emulateMedia({ colorScheme });
+		await open(page, block(loop) + block(loop, 'class="docs"'), {
+			head: css(bartleby, follow, docsLook),
+		});
+		for (const index of [0, 1]) {
+			const { run, stop, status, code } = parts(page, index);
+			expect(await contrast(run)).toBeGreaterThan(4.5);
+			await run.hover();
+			expect(await contrast(run)).toBeGreaterThan(4.5);
+			await run.click();
+			await expect(status).toHaveText("Running");
+			expect(await contrast(stop)).toBeGreaterThan(4.5);
+			await code.hover();
+			expect(await contrast(stop)).toBeGreaterThan(4.5);
+			await stop.click();
+			await expect(run).toBeVisible();
+		}
+	}
+});
 
 test("has the Bartleby look on any page, in the page's color scheme", async ({
 	page,
