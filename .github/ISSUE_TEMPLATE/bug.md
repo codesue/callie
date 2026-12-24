@@ -1,5 +1,4 @@
 ---
-
 name: Bug report
 about: Something doesn't work the way the README says it should.
 labels: bug

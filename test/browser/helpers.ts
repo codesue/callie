@@ -20,6 +20,10 @@ export async function open(
 	body: string,
 	options: PageOptions = {},
 ): Promise<void> {
+	// Callie warns with details that readers don't see. They explain a failed test.
+	page.on("console", (message) => {
+		if (message.type() === "warning") console.log(`[page] ${message.text()}`);
+	});
 	const { scripts = HERE, head = "", headers = {} } = options;
 	const pyodide = "pyodide" in options ? options.pyodide : `${HERE}/pyodide/`;
 	const html = `<!DOCTYPE html>
@@ -36,14 +40,10 @@ ${head}
 ${body}
 </main></body>
 </html>`;
-	await page.route(`${HERE}/page.html`, (route) =>
-		route.fulfill({
-			body: html,
-			contentType: "text/html; charset=utf-8",
-			headers,
-		}),
-	);
-	await page.goto(`${HERE}/page.html`);
+	const kept = await page.request.post(`${HERE}/pages/`, {
+		data: { html, headers },
+	});
+	await page.goto(`${HERE}${await kept.text()}`);
 }
 
 /** The HTML an author writes for one block. */

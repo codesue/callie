@@ -104,10 +104,14 @@ async function count(url: string, response: Response): Promise<void> {
 /** Set while Python starts, because Pyodide waits forever if one of its files fails. */
 let onFailedDownload: ((error: unknown) => void) | undefined;
 
+/** What went wrong with the latest downloads, to tell a bad connection from a bad name. */
+let problem: "offline" | "missing" | undefined;
+
 scope.fetch = async (input, init) => {
 	const url = input instanceof Request ? input.url : String(input);
 	try {
 		const response = await baseFetch(input, init);
+		if (response.status === 404) problem = "missing";
 		if (!response.ok) onFailedDownload?.(`${url} answered ${response.status}`);
 		else if (label && response.body)
 			count(new URL(url, location.href).href, response.clone()).catch((error) =>
@@ -116,6 +120,7 @@ scope.fetch = async (input, init) => {
 		return response;
 	} catch (error) {
 		onFailedDownload?.(`${url} failed: ${error}`);
+		problem = "offline";
 		throw error;
 	}
 };
@@ -174,6 +179,7 @@ async function install(
 ): Promise<{ message: string; detail: string } | undefined> {
 	const needed = requirements.filter((item) => !installed.has(item));
 	for (const requirement of needed) {
+		problem = undefined;
 		beginLoading(`Installing ${packageName(requirement)}`);
 		report(true);
 		try {
@@ -219,17 +225,22 @@ function explain(
 ): { message: string; detail: string } {
 	const name = packageName(requirement);
 	// The last line of a Python traceback is the error itself.
-	const lines = detail.trim().split("\n");
-	const reason = lines.at(-1) ?? "";
-	let message = `Couldn't install ${name}.`;
-	if (
-		/can't find a pure python 3 wheel|no known package|not a pure/i.test(detail)
-	)
-		message = `${name} can't run in the browser. It needs a build for WebAssembly, and there isn't one.`;
-	if (/failed to fetch|networkerror|load failed|HttpStatusError/i.test(detail))
+	const reason = detail.trim().split("\n").at(-1) ?? "";
+	const blocker = /can't find a pure python 3 wheel for:? '?([\w.-]+)/i.exec(
+		detail,
+	)?.[1];
+	let message = `Couldn't install ${name}. ${reason.replace(/^\w+Error: /, "")}`;
+	if (problem === "offline")
 		message = `Couldn't download ${name}. Check your connection, then press Run to try again.`;
-	if (/can't fetch metadata|404/i.test(detail))
-		message = `Couldn't find ${name} on PyPI.`;
+	else if (blocker)
+		message =
+			blocker.toLowerCase() === name.toLowerCase()
+				? `${name} can't run in the browser. It needs a build for WebAssembly, and there isn't one.`
+				: `${name} can't run in the browser. It needs ${blocker}, which has no build for WebAssembly.`;
+	else if (problem === "missing")
+		message = requirement.includes("://")
+			? `Couldn't find ${name} at the address this page gives.`
+			: `Couldn't find ${name} on PyPI.`;
 	return { message, detail: reason };
 }
 
@@ -239,10 +250,10 @@ async function run(id: number, request: RunRequest): Promise<void> {
 	if (!pyodide || !runner) return;
 	current = id;
 	failed = false;
-	const problem = await install(pyodide, request.packages);
+	const missing = await install(pyodide, request.packages);
 	label = "";
-	if (problem) {
-		send({ kind: "unavailable", ...problem });
+	if (missing) {
+		send({ kind: "unavailable", ...missing });
 	} else {
 		send({ kind: "running" });
 		try {

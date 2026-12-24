@@ -1,5 +1,4 @@
 ---
-
 name: Idea
 about: Suggest a change or a new feature.
 labels: enhancement

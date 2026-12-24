@@ -3,7 +3,11 @@
 // /pyodide/ as if the page's author hosted their own copy.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createServer, type ServerResponse } from "node:http";
+import {
+	createServer,
+	type IncomingMessage,
+	type ServerResponse,
+} from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PYODIDE_URL } from "../src/pyodide.generated.ts";
@@ -42,6 +46,15 @@ async function pyodideFile(name: string): Promise<Buffer> {
 }
 
 async function respond(url: URL, response: ServerResponse): Promise<void> {
+	const page = pages.get(url.pathname);
+	if (page) {
+		response.writeHead(200, {
+			"content-type": "text/html; charset=utf-8",
+			...page.headers,
+		});
+		response.end(page.html);
+		return;
+	}
 	let name = path.posix.normalize(decodeURIComponent(url.pathname));
 	if (name.endsWith("/")) name += "index.html";
 	const headers: Record<string, string> = {
@@ -64,8 +77,30 @@ async function respond(url: URL, response: ServerResponse): Promise<void> {
 	}
 }
 
+/** Pages that tests write, by address. */
+const pages = new Map<
+	string,
+	{ html: string; headers: Record<string, string> }
+>();
+
+/** POST /pages/ keeps a page and answers with its address. */
+async function keepPage(
+	request: IncomingMessage,
+	response: ServerResponse,
+): Promise<void> {
+	let body = "";
+	for await (const chunk of request) body += chunk;
+	const address = `/pages/${pages.size + 1}`;
+	pages.set(address, JSON.parse(body));
+	response.end(address);
+}
+
 for (const port of [4173, 4174]) {
 	createServer((request, response) => {
+		if (request.method === "POST" && request.url === "/pages/") {
+			keepPage(request, response);
+			return;
+		}
 		respond(new URL(request.url ?? "/", "http://localhost"), response);
 	}).listen(port, () => console.log(`http://localhost:${port}/`));
 }
