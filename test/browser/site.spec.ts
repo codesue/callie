@@ -2,6 +2,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import type { CalliePy } from "../../src/element.ts";
 import { expect, test } from "./helpers.ts";
 
 const PAGE = "http://localhost:4173/";
@@ -10,9 +11,9 @@ const PAGE = "http://localhost:4173/";
 async function run(page: Page, label: string) {
 	const block = page.locator(`callie-py[label="${label}"]`);
 	await block.getByRole("button", { name: "Run", exact: true }).click();
-	await expect(block.locator(".status")).toHaveText(/Shift\+Enter|Done/, {
-		timeout: 150_000,
-	});
+	// While code runs, run() gives back the promise for the run that's going.
+	await block.evaluate((element) => (element as CalliePy).run());
+	await expect(block).toHaveJSProperty("state", "idle");
 	return block;
 }
 
