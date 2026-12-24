@@ -425,6 +425,14 @@ export class CalliePy extends Base {
 					`${event.type}${event.line ? ` on line ${event.line}` : ""}: ${event.message}`,
 				);
 				break;
+			case "interrupted":
+				if (!this.#controller?.signal.aborted) {
+					const place = this.#place();
+					const by =
+						place && place.kind !== "pyodide" ? place.host : "The code itself";
+					this.#output.note(`${by} interrupted this run before it finished.`);
+				}
+				break;
 			case "unavailable":
 				this.#problem(event.message);
 				break;

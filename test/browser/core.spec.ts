@@ -336,3 +336,12 @@ test("can be made and run from JavaScript", async ({ page }) => {
 	expect(found.states.at(-1)).toBe("idle");
 	await expect(parts(page).output).toHaveText("42");
 });
+
+test("says so when code interrupts itself", async ({ page }) => {
+	await open(page, block("print('hi')\nraise KeyboardInterrupt"));
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText(
+		"hi\nThe code itself interrupted this run before it finished.",
+	);
+});

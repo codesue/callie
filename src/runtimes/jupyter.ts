@@ -23,6 +23,9 @@ const INTERRUPT_GRACE = 3000;
 /** How long a server gets to answer a request. */
 const ANSWER_LIMIT = 30_000;
 
+/** How often to check that a busy kernel is still there. */
+const CHECK_EVERY = 10_000;
+
 /** Carries the runner's events through Jupyter's own display messages. */
 const MIME = "application/vnd.callie+json";
 
@@ -88,6 +91,7 @@ class Kernel {
 	}
 
 	close(): void {
+		this.#lose();
 		this.#socket.onclose = null;
 		this.#socket.close();
 	}
@@ -212,7 +216,10 @@ export class JupyterRuntime implements Runtime {
 
 		onEvent({ kind: "running" });
 		this.#hasState = true;
-		const finished = this.#execute(kernel, request, onEvent).catch(() => {
+		// Jupyter doesn't close the connection when it shuts a kernel down.
+		const check = setInterval(() => this.#closeIfGone(kernel), CHECK_EVERY);
+		const running = this.#execute(kernel, request, onEvent);
+		const finished = running.catch(() => {
 			if (signal.aborted) return;
 			this.#lose();
 			onEvent({
@@ -221,6 +228,7 @@ export class JupyterRuntime implements Runtime {
 			});
 		});
 		await Promise.race([finished, aborted(signal)]);
+		clearInterval(check);
 		if (!signal.aborted) return failed ? "failed" : "done";
 		return this.#stop(kernel, finished);
 	}
@@ -272,6 +280,18 @@ export class JupyterRuntime implements Runtime {
 	}
 
 	// ---------- Connecting ----------
+
+	/** Closes a kernel that the server no longer has. A server out of reach may be back. */
+	async #closeIfGone(kernel: Kernel): Promise<void> {
+		try {
+			await this.#request("GET", `api/kernels/${kernel.id}`);
+		} catch {
+			await this.#request("GET", "api").then(
+				() => kernel.close(),
+				() => {},
+			);
+		}
+	}
 
 	#delete({ id }: Kernel): void {
 		fetch(this.#address(`api/kernels/${id}`), {
@@ -384,10 +404,21 @@ export class JupyterRuntime implements Runtime {
 
 	/** Puts the runner in the kernel. */
 	async #prepare(kernel: Kernel): Promise<void> {
-		await kernel.execute(
+		const { promise: late, reject } = Promise.withResolvers<never>();
+		const timer = setTimeout(() => {
+			reject(
+				new ServerProblem(
+					`${this.#place.host} isn't answering. Press Run to try again.`,
+				),
+			);
+			this.#delete(kernel);
+			kernel.close();
+		}, ANSWER_LIMIT);
+		const ready = kernel.execute(
 			`${SETUP}\n_callie = _callie_setup(${quote(runnerSource)})`,
 			() => {},
 		);
+		await Promise.race([ready, late]).finally(() => clearTimeout(timer));
 	}
 
 	#address(path: string): string {

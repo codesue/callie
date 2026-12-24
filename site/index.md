@@ -169,15 +169,13 @@ This is an unofficial build. It doesn't have `torch.compile`, GPUs, or data load
 
 Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie), put the files in `dist/` on your site, and load the script:
 
-```html
-<script type="module" src="callie/callie.js"></script>
-```
+<!-- Bartleby's code blocks can't be scrolled from a keyboard in Safari without tabindex. -->
+
+<pre tabindex="0"><code>&lt;script type="module" src="callie/callie.js"&gt;&lt;/script&gt;</code></pre>
 
 ## Usage
 
 Wrap a code block, and list the packages it imports:
-
-<!-- Bartleby's code blocks can't be scrolled from a keyboard in Safari without tabindex. -->
 
 <pre tabindex="0"><code>&lt;callie-py packages="numpy"&gt;
   &lt;pre&gt;&lt;code&gt;import numpy as np

@@ -17,12 +17,22 @@ async function agree(page: Page, index = 0): Promise<void> {
 	await host.getByRole("button", { name: "Connect" }).click();
 }
 
-/** What a server says, asked from outside the page. */
-async function kernels(page: Page): Promise<{ id: string }[]> {
-	const response = await page.request.get(`${JUPYTER}/api/kernels`, {
-		headers: { authorization: `token ${TOKEN}` },
+const headers = { authorization: `token ${TOKEN}` };
+
+/** The ids of the kernels that a page connects to, newest last. */
+function watchKernels(page: Page): string[] {
+	const ids: string[] = [];
+	page.on("websocket", (socket) => {
+		const id = /kernels\/([\w-]+)/.exec(socket.url())?.[1];
+		if (id) ids.push(id);
 	});
-	return response.json();
+	return ids;
+}
+
+/** What the server says about a kernel, asked from outside the page. */
+async function exists(page: Page, id: string): Promise<boolean> {
+	const url = `${JUPYTER}/api/kernels/${id}`;
+	return (await page.request.get(url, { headers })).ok();
 }
 
 test("says where code runs, and asks before sending any", async ({ page }) => {
@@ -165,10 +175,11 @@ test("recovers when the server shuts its Python down", async ({ page }) => {
 	await open(
 		page,
 		block("import os\nos.getpid() > 0", onServer) +
-			block("import os\nprint('bye')\nos._exit(1)", onServer),
+			block("import os\nprint('bye')\nos._exit(1)", onServer) +
+			block("import time\nprint('go')\ntime.sleep(60)", onServer),
 	);
-	const [safe, crash] = [parts(page, 0), parts(page, 1)];
-	const before = new Set((await kernels(page)).map(({ id }) => id));
+	const [safe, crash, slow] = [parts(page, 0), parts(page, 1), parts(page, 2)];
+	const kernels = watchKernels(page);
 	await safe.run.click();
 	await agree(page);
 	await expect(safe.output).toHaveText("True");
@@ -181,33 +192,36 @@ test("recovers when the server shuts its Python down", async ({ page }) => {
 	await expect(safe.run).toBeVisible();
 	await expect(safe.output).toHaveText("True");
 
-	// An idle kernel is deleted behind the page's back.
-	const mine = (await kernels(page)).filter(({ id }) => !before.has(id));
-	expect(mine.length).toBeGreaterThan(0);
-	for (const { id } of mine)
-		await page.request.delete(`${JUPYTER}/api/kernels/${id}`, {
-			headers: { authorization: `token ${TOKEN}` },
-		});
+	// The server shuts the kernel down without telling the page.
+	const end = async () => {
+		const url = `${JUPYTER}/api/kernels/${kernels.at(-1)}`;
+		expect((await page.request.delete(url, { headers })).ok()).toBe(true);
+	};
+	await end();
 	await safe.run.click();
 	await expect(safe.stop).toBeVisible();
 	await expect(safe.run).toBeVisible();
 	await expect(safe.output).toHaveText("True");
+
+	// And again, while code runs.
+	await slow.run.click();
+	await expect(slow.output).toHaveText("go");
+	await end();
+	await expect(slow.output).toContainText(
+		"localhost:8890 interrupted this run before it finished.",
+	);
 });
 
 test("cleans up its kernel when the page closes", async ({ page }) => {
-	const before = new Set((await kernels(page)).map(({ id }) => id));
+	const kernels = watchKernels(page);
 	await open(page, block("1", onServer));
 	await parts(page).run.click();
 	await agree(page);
 	await expect(parts(page).output).toHaveText("1");
-	const mine = (await kernels(page)).filter(({ id }) => !before.has(id));
+	const [id = ""] = kernels;
+	expect(await exists(page, id)).toBe(true);
 	await page.goto("about:blank");
-	for (const { id } of mine.slice(0, 1))
-		await expect
-			.poll(async () =>
-				(await kernels(page)).some((kernel) => kernel.id === id),
-			)
-			.toBe(false);
+	await expect.poll(() => exists(page, id)).toBe(false);
 });
 
 test("refuses a server address with a token in it", async ({ page }) => {
@@ -233,6 +247,25 @@ test("falls back to the saved output when a server can't be reached", async ({
 	await host.getByRole("button", { name: "Run on localhost:1" }).click();
 	await expect(output).toContainText("Couldn't reach localhost:1.");
 	await expect(output).toContainText("Saved outputsaved");
+});
+
+test("gives up on a server that goes quiet", async ({ page }) => {
+	await page.clock.install();
+	// The connection opens, takes the first message, and never answers.
+	const { promise: asked, resolve } = Promise.withResolvers<void>();
+	await page.routeWebSocket(/\/api\/kernels\//, (socket) => {
+		socket.onMessage(() => resolve());
+	});
+	await open(page, block("1", onServer, SAVED));
+	const { run, output, status } = parts(page);
+	await run.click();
+	await agree(page);
+	await asked;
+	await expect(status).toHaveText("Connecting to localhost:8890");
+	await page.clock.fastForward(31_000);
+	await expect(output).toContainText("localhost:8890 isn't answering.");
+	await expect(output).toContainText("Saved outputsaved");
+	await expect(run).toBeVisible();
 });
 
 test("starts a server through Binder", async ({ page }) => {
