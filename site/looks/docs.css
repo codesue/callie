@@ -1,0 +1,16 @@
+/* A docs-site look: a dark panel, a bright blue button, and round corners. */
+callie-py.docs {
+	--callie-surface: #1a1e23;
+	--callie-rule: #343b44;
+	--callie-ink: #f5f7f9;
+	--callie-ink-muted: #a7b1bd;
+	--callie-accent: #6cc7f5;
+	--callie-accent-soft: #14a5dc;
+	--callie-error: #ff9b8f;
+	--callie-color-keyword: #ff9fdc;
+	--callie-color-string: #ffd479;
+	--callie-color-function: #6cc7f5;
+	--callie-font-body: Arial, Helvetica, sans-serif;
+	--callie-radius: 1.25rem;
+	--callie-radius-control: 2rem;
+}

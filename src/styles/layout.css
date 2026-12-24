@@ -1,6 +1,7 @@
 /*
  * What every block needs to work, whatever it looks like. A bare block gets
- * only this file, so nothing here sets a color, font, border, or radius.
+ * only this file, so nothing here sets a color, border, or radius, and the only
+ * font it names is monospace for code.
  */
 /* biome-ignore-start lint/complexity/noImportantStyles: hidden parts, reduced motion, and print must win over any look */
 
@@ -41,6 +42,7 @@ p {
 .code {
 	display: grid;
 	overflow-x: auto;
+	font-family: monospace;
 }
 
 .source,
