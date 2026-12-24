@@ -49,3 +49,37 @@ it("knows the installed Pyodide's version and file sizes", async () => {
 	for (const file of PYODIDE_FILES)
 		expect(file.size, file.name).toBe(await unpackedSize(file.name));
 });
+
+it("sets every color, font, and radius through a property", async () => {
+	const look = await readFile(
+		new URL("../../src/styles/look.css", import.meta.url),
+		"utf8",
+	);
+	const rules = look.matchAll(
+		/^\t(color|background|border-radius|font-family|font-size): ([^;]+);/gm,
+	);
+	for (const [line, , value] of rules)
+		expect(value, line).toMatch(/var\(--|^transparent$/);
+});
+
+it("lists every property and part in the theming guide", async () => {
+	const read = (path: string) =>
+		readFile(new URL(`../../${path}`, import.meta.url), "utf8");
+	const guide = await read("docs/theming.md");
+	const css = (await read("src/styles/look.css")).concat(
+		await read("src/styles/layout.css"),
+	);
+	const properties = new Set(css.match(/--callie-[a-z-]*[a-z]/g));
+	expect(properties.size).toBeGreaterThan(30);
+	for (const name of properties) expect(guide).toContain(`\`${name}\``);
+
+	const code = (await read("src/element.ts")).concat(
+		await read("src/output.ts"),
+	);
+	const parts = [
+		...code.matchAll(/part="([^"]+)"|"part", "([^"]+)"/g),
+		...code.matchAll(/make\(\s*"\w+",\s*"[^"]*",\s*"([^"]+)"/g),
+	].flatMap((match) => (match[1] ?? match[2] ?? "").split(" "));
+	expect(parts.length).toBeGreaterThan(20);
+	for (const name of parts) expect(guide).toContain(`\`${name}\``);
+});

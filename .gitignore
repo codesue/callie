@@ -4,7 +4,6 @@ _site/
 # Installed packages, build output, and test leftovers.
 node_modules/
 dist/
-site/callie/
 .cache/
 test-results/
 playwright-report/

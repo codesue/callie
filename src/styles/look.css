@@ -38,12 +38,12 @@
 }
 
 .about {
-	padding: var(--bartleby-space-3) var(--_space) 0;
+	padding: calc(var(--_space) * 0.75) var(--_space) 0;
 	color: var(--_muted);
 }
 
 .code {
-	padding: var(--_space) var(--_space) var(--bartleby-space-3);
+	padding: var(--_space) var(--_space) calc(var(--_space) * 0.75);
 	color: var(--callie-code-ink, var(--_ink));
 	background: var(--callie-code-background, transparent);
 	border-start-start-radius: calc(var(--_radius) - 1px);
@@ -54,7 +54,7 @@
 }
 
 .about ~ .code {
-	padding-block-start: var(--bartleby-space-2);
+	padding-block-start: calc(var(--_space) * 0.5);
 }
 
 .input {
@@ -73,13 +73,13 @@
 }
 
 .toolbar {
-	padding: 0 var(--_space) var(--bartleby-space-3);
+	padding: 0 var(--_space) calc(var(--_space) * 0.75);
 	background: var(--callie-toolbar-background, transparent);
 }
 
 button {
 	min-block-size: var(--callie-control-size, var(--bartleby-control-size));
-	padding: 0 var(--bartleby-space-2);
+	padding: 0 calc(var(--_space) * 0.5);
 	color: var(--callie-button-ink, var(--_muted));
 	background: var(--callie-button-background, transparent);
 	border: var(--callie-border-width, 1px) solid transparent;
@@ -96,7 +96,7 @@ button:hover {
 }
 
 .run {
-	min-inline-size: 4.5rem;
+	min-inline-size: var(--callie-run-width, 4.5rem);
 	padding: 0 var(--_space);
 	color: var(
 		--callie-run-ink,
@@ -144,7 +144,7 @@ kbd {
 	overflow: hidden;
 	background: var(--callie-rule, var(--bartleby-rule));
 	border: 0;
-	border-radius: 2px;
+	border-radius: var(--_radius);
 }
 
 .progress::-webkit-progress-bar {
@@ -160,25 +160,25 @@ kbd {
 }
 
 .ask {
-	padding: var(--bartleby-space-3) var(--_space);
+	padding: calc(var(--_space) * 0.75) var(--_space);
 	border-block-start: var(--_rule);
 }
 
 .ask input {
 	min-block-size: var(--callie-control-size, var(--bartleby-control-size));
 	inline-size: 100%;
-	max-inline-size: 24rem;
-	padding: 0 var(--bartleby-space-3);
+	padding: 0 calc(var(--_space) * 0.75);
 	color: var(--_ink);
 	background: var(--_paper);
 	border: var(--_rule);
 	border-radius: var(--callie-radius-control, var(--bartleby-radius-sm));
 	font: inherit;
-	font-size: max(1rem, 16px);
+	/* iOS zooms in on fields with text smaller than this. */
+	font-size: max(var(--_small), 16px);
 }
 
 .output {
-	padding: var(--bartleby-space-3) var(--_space) var(--_space);
+	padding: calc(var(--_space) * 0.75) var(--_space) var(--_space);
 	color: var(--callie-output-ink, var(--_ink));
 	background: var(--callie-output-background, transparent);
 	border-block-start: var(--_rule);
@@ -200,12 +200,12 @@ kbd {
 }
 
 .output-label {
-	margin-block-end: var(--bartleby-space-1);
+	margin-block-end: calc(var(--_space) * 0.25);
 	color: var(--_muted);
 }
 
 .output > * + * {
-	margin-block-start: var(--bartleby-space-2);
+	margin-block-start: calc(var(--_space) * 0.5);
 }
 
 .output > .output-label + * {

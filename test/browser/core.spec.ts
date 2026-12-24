@@ -293,3 +293,29 @@ test("stops when its block is removed from the page", async ({ page }) => {
 	await expect(parts(page, 0).output).toHaveText("'next'");
 	expect(next).toBeTruthy();
 });
+
+test("works under a strict content security policy", async ({ page }) => {
+	const refused: string[] = [];
+	page.on("console", (message) => {
+		if (/content security policy/i.test(message.text()))
+			refused.push(message.text());
+	});
+	await open(page, block("print('hi')\n6 * 7"), {
+		headers: {
+			"content-security-policy": [
+				"default-src 'none'",
+				"script-src 'self' 'wasm-unsafe-eval'",
+				"worker-src blob:",
+				"connect-src 'self'",
+			].join("; "),
+		},
+	});
+	const { host, code, run, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText("hi\n42");
+	await type(page, code, "'edited'");
+	await expect(host.locator(".cm-content")).toBeVisible();
+	await run.click();
+	await expect(output).toHaveText("'edited'");
+	expect(refused).toEqual([]);
+});

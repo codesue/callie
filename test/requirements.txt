@@ -1,0 +1,4 @@
+# The Jupyter server that browser tests use, with the same packages as Binder.
+-r ../binder/requirements.txt
+ipykernel==7.4.0
+jupyter_server==2.21.3

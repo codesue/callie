@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Binder test</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="bartleby.css">
+<link rel="stylesheet" href="callie/bartleby.css">
+<script type="module" src="callie/callie.js"></script>
+</head>
+<body data-accent="teal">
+<main class="page">
+<h1>Binder test</h1>
+<p>This runs regular PyTorch on mybinder.org, in this repo's <code>binder/</code> environment. It needs the repo to be public.</p>
+<callie-py binder="codesue/callie">
+<pre><code>import torch
+
+print(torch.__version__)
+
+x = torch.linspace(0, 1, 50).unsqueeze(1)
+y = 3 * x + 0.5
+model = torch.nn.Linear(1, 1)
+optimizer = torch.optim.SGD(model.parameters(), lr=0.5)
+for step in range(200):
+    optimizer.zero_grad()
+    loss = torch.nn.functional.mse_loss(model(x), y)
+    loss.backward()
+    optimizer.step()
+
+print(f"loss {loss.item():.6f}")</code></pre>
+</callie-py>
+</main>
+</body>
+</html>
