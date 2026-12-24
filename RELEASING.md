@@ -6,6 +6,16 @@ We cut releases from a release branch, one for each minor version, such as `rele
 
 `bartleby release` prints the git commands for each step, including the ones for the release branch. Bartleby doesn't run them for you.
 
+## Before the first release
+
+To publish when you push a version tag, the project needs `.github/workflows/publish.yml`. If it doesn't have the file, add it, along with issue and pull request templates:
+
+```sh
+bartleby add github
+```
+
+Then set up trusted publishing and approval. [Set up publishing to npm and PyPI](https://github.com/codesue/bartleby/blob/main/docs/publishing.md) has the steps.
+
 ## List what changed
 
 On main, list what changed since the last version under Unreleased in `CHANGELOG.md`.
@@ -22,7 +32,7 @@ bartleby release 0.1.0-rc.0
 
 Replace `0.1.0-rc.0` with the candidate's version. `bartleby release` leaves what's under Unreleased where it is, and says in the release notes that this is a candidate. Run the commands it prints: they start the release branch, commit, and push it.
 
-To try the npm package, pack it into a new folder next to the project and install it there, so the version you use day to day stays as it is:
+To try the npm package, pack it into a new directory next to the project and install it there, so the version you use day to day stays as it is:
 
 ```sh
 mkdir -p ../candidate-npm
@@ -32,7 +42,7 @@ npm init -y
 npm install ./*.tgz
 ```
 
-`npm init -y` gives the folder its own `package.json`, so npm installs the candidate there and not in a project above it. Try the candidate, such as with `npx`, then delete the folder.
+`npm init -y` gives the directory its own `package.json`, so npm installs the candidate there and not in a project above it. Try the candidate, such as with `npx`, then delete the directory.
 
 To fix what you find, fix it on main, then cherry-pick the fix onto the release branch and set the next candidate's version:
 
@@ -50,17 +60,19 @@ Replace `COMMIT` with the fix's commit on main. Then run the commands `bartleby 
 bartleby release
 ```
 
-Run it on the release branch, or on main if you didn't test a candidate. `bartleby release` asks for the version, sets the version in the version files, moves what's under Unreleased under the new version, and writes the release notes to `.bartleby/drafts/`.
+Run `bartleby release` on the release branch, or on main if you didn't test a candidate. It asks which version to release and sets it in the project's files. In `CHANGELOG.md`, it moves what's under Unreleased into a section for the release. It writes the release notes to `.bartleby/drafts/`, and saves the steps it prints next to them, in `next-steps.md`.
 
 ## Commit, tag, and publish
 
-Check the release notes, then run the commands `bartleby release` printed: commit, tag, push, create the GitHub release, and publish. If you started on main, they start the release branch first. If a workflow in `.github/workflows/` publishes the release, `bartleby release` says so, and also prints the commands to publish by hand, for when the workflow can't.
+Check the release notes, then run the commands `bartleby release` printed: commit, tag, push, publish, and create the GitHub release. The GitHub release comes last, so the version is published before its notes are. If you started on main, the commands start the release branch first. If a workflow in `.github/workflows/` publishes the release, `bartleby release` says so, and also prints the commands to publish by hand, for when the workflow can't.
 
 ## Bring the release into main
 
 Main needs the release's changelog section, but not its version. Run the last commands `bartleby release` printed: they switch to main, take the release commit without committing it, keep main's version files, and set the next dev version, such as 0.2.0-dev.0. Then run the commands it prints for the dev version, which commit the changelog section with it.
 
-If `CHANGELOG.md` conflicts because main gained entries meanwhile, keep main's new entries under Unreleased and the release's section below them, holding only what the release shipped.
+If git reports a conflict in a version file, such as `package.json`, keep going: the `git restore` command resolves it.
+
+Before you commit, check `CHANGELOG.md`, even if it doesn't conflict. If main gained entries meanwhile, git can put them under the release. Keep main's new entries under Unreleased and the release's section below them, holding only what the release shipped.
 
 ## Optional: Announce the release
 
@@ -96,4 +108,4 @@ Then release 0.1.1 from [Set the version](#set-the-version), and bring it into m
 
 If the Pages workflow publishes the project's page, pushing a version tag publishes it. To publish a page fix between releases, cherry-pick it onto the release branch, then run the Pages workflow from the Actions tab and choose the release branch. Don't run it from main: main's page would show the next dev version.
 
-Before the first time, in the repo's Settings, under Environments, open github-pages and add a branch rule for `release/*`.
+Before the first time, in the repository's Settings, under Environments, open github-pages and add a branch rule for `release/*`. To add it from the command line instead, see [Set up GitHub Pages with the gh CLI](https://github.com/codesue/bartleby/blob/main/docs/github-pages.md).

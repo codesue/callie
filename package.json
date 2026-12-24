@@ -44,7 +44,7 @@
 	},
 	"scripts": {
 		"build": "node scripts/build.ts",
-		"check": "tsc --noEmit && biome check && markdownlint-cli2",
+		"check": "tsc --noEmit && biome check && markdownlint-cli2 && bartleby check",
 		"format": "biome check --write && markdownlint-cli2 --fix",
 		"generate": "node scripts/generate.ts",
 		"dev": "npm run site && node scripts/serve.ts",
@@ -62,7 +62,7 @@
 		"@codemirror/language": "6.13.1",
 		"@codemirror/state": "6.7.6",
 		"@codemirror/view": "6.44.5",
-		"@codesue/bartleby": "0.2.0",
+		"@codesue/bartleby": "0.3.0",
 		"@lezer/highlight": "1.2.5",
 		"@playwright/test": "1.63.0",
 		"@types/node": "24.19.5",

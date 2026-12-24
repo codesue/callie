@@ -1,8 +1,11 @@
-# Builds site/ with the newest Bartleby release in ^0.2.0 and publishes it with GitHub Pages,
-# when you push a version tag such as v0.1.0, or when you run it from the Actions tab.
+# Builds the project page and publishes it with GitHub Pages, when you push a
+# version tag such as v0.1.0, or when you run it from the Actions tab. It's
+# Bartleby's workflow, except that npm run site builds Callie too.
 # Before the first run, set Source to GitHub Actions under Settings, Pages, and add
 # a deployment tag rule for v* under Settings, Environments, github-pages. To run it
 # from a release branch, add a deployment branch rule for release/* there too.
+# To change these with the gh CLI instead:
+# https://github.com/codesue/bartleby/blob/main/docs/github-pages.md
 name: Pages
 
 on:
@@ -13,8 +16,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One publish at a time, and a newer run waits rather than cancels.
 concurrency:
@@ -29,14 +30,19 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npx --yes @codesue/bartleby@^0.2.0 build site
+      - run: npm ci
+      - run: npm run site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
+  # Only this job can publish the page, so the code that builds it can't.
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
