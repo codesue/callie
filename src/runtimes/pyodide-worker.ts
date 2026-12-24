@@ -235,8 +235,8 @@ function explain(
 	else if (blocker)
 		message =
 			blocker.toLowerCase() === name.toLowerCase()
-				? `${name} can't run in the browser. It needs a build for WebAssembly, and there isn't one.`
-				: `${name} can't run in the browser. It needs ${blocker}, which has no build for WebAssembly.`;
+				? `${name} can't run in the browser. PyPI has no WebAssembly build of it.`
+				: `${name} can't run in the browser. It needs ${blocker}, and PyPI has no WebAssembly build of that.`;
 	else if (problem === "missing")
 		message = requirement.includes("://")
 			? `Couldn't find ${name} at the address this page gives.`

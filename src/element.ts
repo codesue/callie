@@ -3,7 +3,7 @@
 import type { Editor } from "./editor.ts";
 import { renderCode } from "./highlight.ts";
 import { OutputView } from "./output.ts";
-import { parsePackages } from "./packages.ts";
+import { packageName, parsePackages } from "./packages.ts";
 import type { RunEvent, RunResult } from "./runtimes/types.ts";
 import { type Place, placeFor, runtimeFor } from "./settings.ts";
 import { styleSheets } from "./styles/sheets.ts";
@@ -364,13 +364,13 @@ export class CalliePy extends Base {
 						? `<block ${this.#members().indexOf(this) + 1}>`
 						: "<this block>",
 					session: this.#session,
-					packages: parsePackages(this.getAttribute("packages")),
+					packages: this.#packages,
 					rich: this.hasAttribute("rich-output"),
 				},
 				{
 					signal,
 					onEvent: (event) => this.#onEvent(event),
-					askToken: (host) => this.#askToken(host, signal),
+					askToken: (host, again) => this.#askToken(host, again, signal),
 				},
 			);
 			this.#finish(result);
@@ -481,10 +481,17 @@ export class CalliePy extends Base {
 		return JSON.stringify(block.#place()) === JSON.stringify(place);
 	}
 
+	get #packages(): string[] {
+		return parsePackages(this.getAttribute("packages"), document.baseURI);
+	}
+
 	/** Advice for errors that come from the page, not from the reader's code. */
 	#hints({ type, missing }: RunEvent & { kind: "error" }): string[] {
+		const place = this.#place();
+		if (missing && place && place.kind !== "pyodide")
+			return [`${missing} isn't installed on ${place.host}.`];
 		if (missing) {
-			const listed = parsePackages(this.getAttribute("packages"));
+			const listed = this.#packages.map(packageName);
 			return [
 				`${missing} isn't available here. This block can use Python's standard library${
 					listed.length > 0 ? ` and ${listed.join(", ")}` : ""
@@ -552,9 +559,13 @@ export class CalliePy extends Base {
 		return true;
 	}
 
-	#askToken(host: string, signal: AbortSignal): Promise<string | undefined> {
+	#askToken(
+		host: string,
+		again: boolean,
+		signal: AbortSignal,
+	): Promise<string | undefined> {
 		return this.#askReader(
-			`${host} needs a token. Callie keeps it in memory until this page closes.`,
+			`${host} ${again ? "didn't accept that token" : "needs a token"}. Callie keeps it in memory until this page closes.`,
 			"Connect",
 			signal,
 			"Token",

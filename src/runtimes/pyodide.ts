@@ -2,6 +2,7 @@
 
 import workerSource from "worker:./pyodide-worker.ts";
 import type { FromWorker, ToWorker } from "./pyodide-worker.ts";
+import { aborted, Queue } from "./queue.ts";
 import type {
 	RunEvent,
 	RunHost,
@@ -32,8 +33,7 @@ export class PyodideRuntime implements Runtime {
 
 	readonly #url: string;
 	#python: PythonWorker | undefined;
-	#lastRun: Promise<unknown> = Promise.resolve();
-	#waiting = 0;
+	readonly #queue = new Queue();
 	#nextId = 0;
 	/** Whether any code has run since Python started, so there may be variables to lose. */
 	#hasState = false;
@@ -49,18 +49,12 @@ export class PyodideRuntime implements Runtime {
 	async run(request: RunRequest, host: RunHost): Promise<RunResult> {
 		const { signal } = host;
 		const onEvent: OnEvent = (event) => host.onEvent(event);
-		const turn = this.#lastRun;
-		const { promise, resolve: finish } = Promise.withResolvers<void>();
-		this.#lastRun = turn.then(() => promise);
-		if (this.#waiting++ > 0) onEvent({ kind: "queued" });
-		try {
-			await Promise.race([turn, aborted(signal)]);
-			if (signal.aborted) return "stopped";
-			return await this.#runNow(request, onEvent, signal);
-		} finally {
-			this.#waiting--;
-			finish();
-		}
+		const result = await this.#queue.run(
+			() => this.#runNow(request, onEvent, signal),
+			signal,
+			() => onEvent({ kind: "queued" }),
+		);
+		return result ?? "stopped";
 	}
 
 	async #runNow(
@@ -192,14 +186,6 @@ export class PyodideRuntime implements Runtime {
 
 function post(worker: Worker, message: ToWorker): void {
 	worker.postMessage(message);
-}
-
-/** Resolves when the signal aborts. */
-function aborted(signal: AbortSignal): Promise<void> {
-	return new Promise((resolve) => {
-		if (signal.aborted) resolve();
-		else signal.addEventListener("abort", () => resolve(), { once: true });
-	});
 }
 
 export function createRuntime(url: string): Runtime {

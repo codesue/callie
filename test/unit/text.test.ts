@@ -87,17 +87,18 @@ describe("tokenize", () => {
 });
 
 describe("parsePackages", () => {
+	const PAGE = "https://example.com/guide/";
 	it("splits on spaces and commas", () => {
-		expect(parsePackages("numpy, pandas\n  matplotlib")).toEqual([
+		expect(parsePackages("numpy, pandas\n  matplotlib", PAGE)).toEqual([
 			"numpy",
 			"pandas",
 			"matplotlib",
 		]);
-		expect(parsePackages(null)).toEqual([]);
+		expect(parsePackages(null, PAGE)).toEqual([]);
 	});
 
 	it("keeps version ranges whole", () => {
-		expect(parsePackages("rich>=13, <15 numpy == 2.0")).toEqual([
+		expect(parsePackages("rich>=13, <15 numpy == 2.0", PAGE)).toEqual([
 			"rich>=13,<15",
 			"numpy==2.0",
 		]);
@@ -105,8 +106,14 @@ describe("parsePackages", () => {
 
 	it("keeps URLs whole", () => {
 		const url = "https://example.com/a/moons-1.0-py3-none-any.whl";
-		expect(parsePackages(`numpy ${url}`)).toEqual(["numpy", url]);
+		expect(parsePackages(`numpy ${url}`, PAGE)).toEqual(["numpy", url]);
 		expect(packageName(url)).toBe("moons");
+	});
+
+	it("resolves a wheel's address against the page's", () => {
+		expect(parsePackages("../wheels/moons-1.0-py3-none-any.whl", PAGE)).toEqual(
+			["https://example.com/wheels/moons-1.0-py3-none-any.whl"],
+		);
 	});
 
 	it("names a requirement", () => {

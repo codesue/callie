@@ -1,6 +1,419 @@
-import type { Place } from "../settings.ts";
-import type { Runtime } from "./types.ts";
+// Runs Python on a Jupyter server: one an author names, or one Binder starts.
+// It speaks Jupyter's REST API and kernel messages directly, because the
+// official client is many times larger than this file.
 
-export function createRuntime(_place: Place): Runtime {
-	throw new Error("Not built yet.");
+import runnerSource from "../python/runner.py";
+import type { Place } from "../settings.ts";
+import { launch, ServerProblem } from "./binder.ts";
+import { aborted, Queue } from "./queue.ts";
+import type {
+	RunEvent,
+	RunHost,
+	RunRequest,
+	RunResult,
+	Runtime,
+} from "./types.ts";
+
+type OnEvent = (event: RunEvent) => void;
+type ServerPlace = Exclude<Place, { kind: "pyodide" }>;
+
+/** How long an interrupted run gets to finish before the kernel is restarted. */
+const INTERRUPT_GRACE = 3000;
+
+/** How long a server gets to answer a request. */
+const ANSWER_LIMIT = 30_000;
+
+/** Carries the runner's events through Jupyter's own display messages. */
+const MIME = "application/vnd.callie+json";
+
+const SETUP = `
+def _callie_setup(source):
+    from IPython.display import publish_display_data
+    space = {"__name__": "callie_runner"}
+    exec(compile(source, "callie_runner.py", "exec"), space)
+    return space["Runner"](lambda event: publish_display_data({"${MIME}": event}))
+`;
+
+interface Message {
+	channel: string;
+	header: { msg_type: string };
+	parent_header: { msg_id?: string };
+	content: {
+		execution_state?: string;
+		name?: string;
+		text?: string;
+		data?: Record<string, string>;
+		status?: string;
+		evalue?: string;
+		user_expressions?: Record<string, { data?: Record<string, string> }>;
+	};
+}
+
+interface Execution {
+	onMessage(message: Message): void;
+	onLost(): void;
+}
+
+/** Quotes text for Python. JSON's strings are Python strings too. */
+const quote = (text: string) => JSON.stringify(text);
+
+/** An open connection to one kernel. */
+class Kernel {
+	readonly id: string;
+	readonly #socket: WebSocket;
+	readonly #session = crypto.randomUUID();
+	readonly #running = new Map<string, Execution>();
+
+	constructor(id: string, socket: WebSocket) {
+		this.id = id;
+		this.#socket = socket;
+		socket.onmessage = ({ data }) => {
+			// Binary frames carry buffers, which only widgets use.
+			if (typeof data !== "string") return;
+			const message = JSON.parse(data) as Message;
+			this.#running.get(message.parent_header.msg_id ?? "")?.onMessage(message);
+			const state = message.content.execution_state;
+			if (state === "restarting" || state === "dead") this.#lose();
+		};
+		socket.onclose = () => this.#lose();
+	}
+
+	get open(): boolean {
+		return this.#socket.readyState === WebSocket.OPEN;
+	}
+
+	#lose(): void {
+		for (const execution of this.#running.values()) execution.onLost();
+		this.#running.clear();
+	}
+
+	close(): void {
+		this.#socket.onclose = null;
+		this.#socket.close();
+	}
+
+	/**
+	 * Runs code in the kernel. Resolves with whether `ask` was true afterward,
+	 * and rejects if the kernel stops first.
+	 */
+	execute(code: string, onEvent: OnEvent, ask = "False"): Promise<boolean> {
+		const id = crypto.randomUUID();
+		const { promise, resolve, reject } = Promise.withResolvers<boolean>();
+		let answer: boolean | undefined;
+		let idle = false;
+		this.#running.set(id, {
+			onLost: () => reject(new Error("The kernel stopped.")),
+			onMessage: ({ header, content }) => {
+				const { data = {} } = content;
+				if (header.msg_type === "display_data" && data[MIME])
+					onEvent(JSON.parse(data[MIME]));
+				// Text from subprocesses, which don't write through the runner.
+				else if (header.msg_type === "stream" && content.text)
+					onEvent({
+						kind: "text",
+						stream: content.name === "stderr" ? "stderr" : "stdout",
+						text: content.text,
+					});
+				else if (header.msg_type === "display_data" && data["text/plain"])
+					onEvent({ kind: "value", text: data["text/plain"] });
+				else if (header.msg_type === "status")
+					idle ||= content.execution_state === "idle";
+				else if (header.msg_type === "execute_reply") {
+					if (content.status === "error")
+						console.warn("Callie's kernel said:", content.evalue);
+					const asked = content.user_expressions?.ask?.data?.["text/plain"];
+					answer = asked === "True";
+				}
+				// The reply and the last output travel separately, so wait for both.
+				if (idle && answer !== undefined) {
+					this.#running.delete(id);
+					resolve(answer);
+				}
+			},
+		});
+		const header = {
+			msg_id: id,
+			msg_type: "execute_request",
+			username: "",
+			session: this.#session,
+			date: new Date().toISOString(),
+			version: "5.3",
+		};
+		const content = {
+			code,
+			silent: false,
+			store_history: false,
+			user_expressions: { ask },
+			allow_stdin: false,
+			stop_on_error: false,
+		};
+		this.#socket.send(
+			JSON.stringify({
+				channel: "shell",
+				header,
+				parent_header: {},
+				metadata: {},
+				content,
+				buffers: [],
+			}),
+		);
+		return promise;
+	}
+}
+
+export class JupyterRuntime implements Runtime {
+	onStateLost: (() => void) | undefined;
+
+	readonly #place: ServerPlace;
+	readonly #queue = new Queue();
+	#url = "";
+	#token = "";
+	#kernel: Kernel | undefined;
+	#hasState = false;
+
+	constructor(place: ServerPlace) {
+		this.#place = place;
+		// A kernel nobody can reach again would only use up the server's memory.
+		addEventListener("pagehide", () => {
+			if (this.#kernel) this.#delete(this.#kernel);
+		});
+	}
+
+	async run(request: RunRequest, host: RunHost): Promise<RunResult> {
+		const result = await this.#queue.run(
+			() => this.#runNow(request, host),
+			host.signal,
+			() => host.onEvent({ kind: "queued" }),
+		);
+		return result ?? "stopped";
+	}
+
+	async #runNow(request: RunRequest, host: RunHost): Promise<RunResult> {
+		const { signal } = host;
+		let failed = false;
+		const onEvent: OnEvent = (event) => {
+			if (event.kind === "error" || event.kind === "unavailable") failed = true;
+			host.onEvent(event);
+		};
+		let kernel: Kernel;
+		try {
+			kernel = await this.#connect(host);
+		} catch (error) {
+			if (signal.aborted) return "stopped";
+			console.warn(`Callie couldn't use ${this.#place.host}.`, error);
+			const message =
+				error instanceof ServerProblem
+					? error.message
+					: `Couldn't reach ${this.#place.host}. Check your connection, then press Run to try again.`;
+			onEvent({ kind: "unavailable", message, detail: String(error) });
+			return "failed";
+		}
+		if (signal.aborted) return "stopped";
+
+		onEvent({ kind: "running" });
+		this.#hasState = true;
+		const finished = this.#execute(kernel, request, onEvent).catch(() => {
+			if (signal.aborted) return;
+			this.#lose();
+			onEvent({
+				kind: "unavailable",
+				message: `${this.#place.host} stopped this page's Python. It may have been idle too long, or run out of memory. Press Run to start again.`,
+			});
+		});
+		await Promise.race([finished, aborted(signal)]);
+		if (!signal.aborted) return failed ? "failed" : "done";
+		return this.#stop(kernel, finished);
+	}
+
+	async #execute(
+		kernel: Kernel,
+		{ code, filename, session, rich }: RunRequest,
+		onEvent: OnEvent,
+	): Promise<void> {
+		const args = [
+			quote(code),
+			quote(filename),
+			session === undefined ? "None" : quote(session),
+			rich ? "True" : "False",
+		];
+		// Two steps, because Jupyter can only interrupt a loop in code that doesn't await.
+		const waiting = await kernel.execute(
+			`_callie_pending = _callie.start(${args.join(", ")})`,
+			onEvent,
+			"_callie_pending is not None",
+		);
+		if (waiting) await kernel.execute("await _callie_pending", onEvent);
+	}
+
+	async #stop(kernel: Kernel, finished: Promise<void>): Promise<RunResult> {
+		const wait = new Promise<false>((done) =>
+			setTimeout(() => done(false), INTERRUPT_GRACE),
+		);
+		try {
+			await this.#request("POST", `api/kernels/${kernel.id}/interrupt`);
+			if (await Promise.race([finished.then(() => true), wait]))
+				return "stopped";
+		} catch {
+			// The server is gone, and the running code with it.
+		}
+		this.#lose();
+		return "restarted";
+	}
+
+	/** Ends the kernel, and tells every block that its variables are gone. */
+	#lose(): void {
+		if (this.#kernel) {
+			this.#delete(this.#kernel);
+			this.#kernel.close();
+		}
+		this.#kernel = undefined;
+		if (this.#hasState) this.onStateLost?.();
+		this.#hasState = false;
+	}
+
+	// ---------- Connecting ----------
+
+	#delete({ id }: Kernel): void {
+		fetch(this.#address(`api/kernels/${id}`), {
+			...this.#options("DELETE"),
+			// Lets this finish after the page is gone.
+			keepalive: true,
+		}).catch(() => {});
+	}
+
+	async #connect(host: RunHost): Promise<Kernel> {
+		host.onEvent({
+			kind: "loading",
+			label: `Connecting to ${this.#place.host}`,
+		});
+		if (this.#kernel) {
+			// Servers shut down kernels that sit idle, and don't close the connection.
+			const kernel = this.#kernel;
+			try {
+				await this.#request("GET", `api/kernels/${kernel.id}`);
+				if (kernel.open) return kernel;
+				// The connection dropped, but the kernel still has its variables.
+				this.#kernel = await this.#openKernel(kernel.id);
+				return this.#kernel;
+			} catch {
+				this.#lose();
+				// Binder's servers go away for good. The next one has a new address.
+				if (this.#place.kind === "binder") this.#url = "";
+			}
+		}
+		if (!this.#url) await this.#findServer(host);
+		const kernel = await this.#startKernel(host);
+		await this.#prepare(kernel);
+		this.#kernel = kernel;
+		return kernel;
+	}
+
+	async #findServer({ onEvent, signal }: RunHost): Promise<void> {
+		if (this.#place.kind === "binder") {
+			const { url, repo } = this.#place;
+			const server = await launch(url, repo, (e) => onEvent(e), signal);
+			this.#url = server.url;
+			this.#token = server.token;
+			return;
+		}
+		const url = new URL(this.#place.url, document.baseURI);
+		if (url.searchParams.has("token") || url.password)
+			throw new ServerProblem(
+				"This page's server address has a secret in it, so Callie won't use it. The page's author needs to take it out.",
+			);
+		url.search = url.hash = "";
+		this.#url = url.href.replace(/\/*$/, "/");
+	}
+
+	async #startKernel(host: RunHost): Promise<Kernel> {
+		// Jupyter leaves the header that lets a page read an answer off its
+		// refusals, so a missing token looks like a server that isn't there. This
+		// address needs no token, so it tells the two apart.
+		await fetch(this.#address("api"), {
+			signal: AbortSignal.any([host.signal, AbortSignal.timeout(ANSWER_LIMIT)]),
+		});
+		for (;;) {
+			const response = await fetch(this.#address("api/kernels"), {
+				...this.#options("POST"),
+				body: "{}",
+				signal: AbortSignal.any([
+					host.signal,
+					AbortSignal.timeout(ANSWER_LIMIT),
+				]),
+			}).catch((error: unknown) => {
+				if (error instanceof TypeError) return undefined;
+				throw error;
+			});
+			if (response?.ok) {
+				const { id } = (await response.json()) as { id: string };
+				return this.#openKernel(id);
+			}
+			const refused =
+				!response || response.status === 401 || response.status === 403;
+			if (!refused)
+				throw new ServerProblem(
+					`${this.#place.host} couldn't start Python. It answered with error ${response.status}.`,
+				);
+			const token = await host.askToken(this.#place.host, Boolean(this.#token));
+			if (!token)
+				throw new ServerProblem(
+					`${this.#place.host} needs a token to run code.`,
+				);
+			this.#token = token;
+		}
+	}
+
+	#openKernel(id: string): Promise<Kernel> {
+		const url = new URL(this.#address(`api/kernels/${id}/channels`));
+		url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+		// Browsers can't add headers to a socket, so Jupyter takes the token here.
+		if (this.#token) url.searchParams.set("token", this.#token);
+		const socket = new WebSocket(url);
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => socket.close(), ANSWER_LIMIT);
+			socket.onopen = () => {
+				clearTimeout(timer);
+				resolve(new Kernel(id, socket));
+			};
+			socket.onclose = () => {
+				clearTimeout(timer);
+				reject(new Error("The connection to the kernel closed."));
+			};
+		});
+	}
+
+	/** Puts the runner in the kernel. */
+	async #prepare(kernel: Kernel): Promise<void> {
+		await kernel.execute(
+			`${SETUP}\n_callie = _callie_setup(${quote(runnerSource)})`,
+			() => {},
+		);
+	}
+
+	#address(path: string): string {
+		return new URL(path, this.#url).href;
+	}
+
+	#options(method: string): RequestInit {
+		const headers: Record<string, string> = {};
+		if (this.#token) headers.authorization = `token ${this.#token}`;
+		// On its own origin, Jupyter signs readers in with cookies and checks this one.
+		const xsrf = /(?:^|; )_xsrf=([^;]+)/.exec(document.cookie)?.[1];
+		if (xsrf && new URL(this.#url).origin === location.origin)
+			headers["x-xsrftoken"] = xsrf;
+		return { method, headers, credentials: "same-origin" };
+	}
+
+	async #request(method: string, path: string): Promise<Response> {
+		const response = await fetch(this.#address(path), {
+			...this.#options(method),
+			signal: AbortSignal.timeout(ANSWER_LIMIT),
+		});
+		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+		return response;
+	}
+}
+
+export function createRuntime(place: ServerPlace): Runtime {
+	return new JupyterRuntime(place);
 }

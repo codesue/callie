@@ -1,0 +1,8 @@
+# What Binder installs for this repo's examples, and what the tests' own Jupyter
+# server uses. PyTorch is the CPU build, which is small enough for Binder.
+--extra-index-url https://download.pytorch.org/whl/cpu
+ipykernel==7.4.0
+jupyter_server==2.21.3
+matplotlib==3.11.2
+numpy==2.5.5
+torch==2.16.0+cpu

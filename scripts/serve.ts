@@ -1,6 +1,6 @@
 // A small static server for development and browser tests. It serves the same
 // files on two ports, which browsers treat as two origins, and Pyodide under
-// /pyodide/ as if the page's author hosted their own copy.
+// /pyodide/ and PyTorch under /wheels/, as if the page's author hosted copies.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import {
@@ -11,6 +11,7 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PYODIDE_URL } from "../src/pyodide.generated.ts";
+import { TORCH_WHEEL, torchWheel } from "./torch-wheel.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -45,7 +46,63 @@ async function pyodideFile(name: string): Promise<Buffer> {
 	}
 }
 
+/**
+ * Stands in for a BinderHub, so tests can meet a slow, full, or broken one.
+ * The ready one hands out the Jupyter server that tests run.
+ */
+function binder(repo: string, response: ServerResponse): void {
+	if (repo.includes("/limited/")) {
+		response.writeHead(429, { "access-control-allow-origin": "*" });
+		response.end();
+		return;
+	}
+	response.writeHead(200, {
+		"access-control-allow-origin": "*",
+		"content-type": "text/event-stream",
+	});
+	const send = (message: object) =>
+		response.write(`data: ${JSON.stringify(message)}\n\n`);
+	response.write(":keepalive\n\n");
+	send({ phase: "waiting", message: "Waiting for a build slot" });
+	if (repo.includes("/full/")) {
+		send({
+			phase: "failed",
+			message: "Too many users running this repository! Try again soon.",
+		});
+		response.end();
+		return;
+	}
+	if (repo.includes("/broken/")) {
+		send({ phase: "failed", message: "Could not resolve ref" });
+		response.end();
+		return;
+	}
+	send({ phase: "building", message: "Step 1" });
+	setTimeout(() => {
+		send({ phase: "launching", message: "Launching server" });
+		send({
+			phase: "ready",
+			url: "http://localhost:8890/",
+			token: "callie-test-token",
+		});
+		response.end();
+	}, 1500);
+}
+
+function file(name: string): Promise<Buffer> {
+	if (name.startsWith("/pyodide/"))
+		return pyodideFile(name.slice("/pyodide/".length));
+	if (name === `/wheels/${TORCH_WHEEL}`) return torchWheel();
+	return readFile(
+		path.join(root, name.startsWith("/dist/") ? name : `_site${name}`),
+	);
+}
+
 async function respond(url: URL, response: ServerResponse): Promise<void> {
+	if (url.pathname.startsWith("/binder/build/")) {
+		binder(url.pathname, response);
+		return;
+	}
 	const page = pages.get(url.pathname);
 	if (page) {
 		response.writeHead(200, {
@@ -64,11 +121,7 @@ async function respond(url: URL, response: ServerResponse): Promise<void> {
 		"content-type": TYPES[path.extname(name)] ?? "application/octet-stream",
 	};
 	try {
-		const body = name.startsWith("/pyodide/")
-			? await pyodideFile(name.slice("/pyodide/".length))
-			: await readFile(
-					path.join(root, name.startsWith("/dist/") ? name : `_site${name}`),
-				);
+		const body = await file(name);
 		response.writeHead(200, { ...headers, "content-length": body.byteLength });
 		response.end(body);
 	} catch {

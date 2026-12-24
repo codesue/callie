@@ -1,7 +1,7 @@
 /*
  * What every block needs to work, whatever it looks like. A bare block gets
- * only this file, so nothing here sets a color, border, or radius, and the only
- * font it names is monospace for code.
+ * only this file, so nothing here picks a color, and the only font it names is
+ * monospace for code.
  */
 /* biome-ignore-start lint/complexity/noImportantStyles: hidden parts, reduced motion, and print must win over any look */
 
@@ -104,6 +104,20 @@ p {
 
 .token-function {
 	color: var(--callie-color-function, inherit);
+}
+
+/*
+ * Browsers disagree about native buttons in dark mode, and some make them
+ * unreadable. These take the text color around them.
+ */
+button,
+.ask input {
+	padding: 0.25em 0.75em;
+	color: inherit;
+	background: none;
+	border: 1px solid;
+	border-radius: 0;
+	font: inherit;
 }
 
 .toolbar {

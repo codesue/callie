@@ -52,8 +52,11 @@ export type RunResult = "done" | "failed" | "stopped" | "restarted";
 export interface RunHost {
 	onEvent(event: RunEvent): void;
 	signal: AbortSignal;
-	/** Asks the reader for a server's token. Undefined if they'd rather not. */
-	askToken(host: string): Promise<string | undefined>;
+	/**
+	 * Asks the reader for a server's token, again if it refused the last one.
+	 * Undefined if they'd rather not.
+	 */
+	askToken(host: string, again: boolean): Promise<string | undefined>;
 }
 
 export interface Runtime {

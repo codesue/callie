@@ -93,7 +93,7 @@ test("says plainly when a package can't run in the browser", async ({
 	if (!heavy || !unknown || !needy) throw new Error("Missing blocks");
 	await heavy.run.click();
 	await expect(heavy.output).toContainText(
-		"tensorflow can't run in the browser. It needs a build for WebAssembly, and there isn't one.",
+		"tensorflow can't run in the browser. PyPI has no WebAssembly build of it.",
 	);
 	await expect(heavy.output).toContainText("Saved outputsaved");
 	await unknown.run.click();
@@ -102,7 +102,7 @@ test("says plainly when a package can't run in the browser", async ({
 	);
 	await needy.run.click();
 	await expect(needy.output).toContainText(
-		"torchmetrics can't run in the browser. It needs torch, which has no build for WebAssembly.",
+		"torchmetrics can't run in the browser. It needs torch, and PyPI has no WebAssembly build of that.",
 	);
 });
 
