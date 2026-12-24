@@ -1,0 +1,99 @@
+# Releasing
+
+How to release a new version of Callie.
+
+We cut releases from a release branch, one for each minor version, such as `release/0.1`. The release candidates, the release commit, and the tag live there, so main never holds a release version. We land changes on main first and cherry-pick them onto the release branch.
+
+`bartleby release` prints the git commands for each step, including the ones for the release branch. Bartleby doesn't run them for you.
+
+## List what changed
+
+On main, list what changed since the last version under Unreleased in `CHANGELOG.md`.
+
+Write one line for each change people will notice, and fold small fixes into the change they belong to. You can start with a sentence or two that sum up the release. The release notes keep the whole section, and drafts about the release start with that summary.
+
+## Optional: Test a release candidate
+
+On main, set the first candidate's version and write its release notes:
+
+```sh
+bartleby release 0.1.0-rc.0
+```
+
+Replace `0.1.0-rc.0` with the candidate's version. `bartleby release` leaves what's under Unreleased where it is, and says in the release notes that this is a candidate. Run the commands it prints: they start the release branch, commit, and push it.
+
+To try the npm package, pack it into a new folder next to the project and install it there, so the version you use day to day stays as it is:
+
+```sh
+mkdir -p ../candidate-npm
+npm pack --pack-destination ../candidate-npm
+cd ../candidate-npm
+npm init -y
+npm install ./*.tgz
+```
+
+`npm init -y` gives the folder its own `package.json`, so npm installs the candidate there and not in a project above it. Try the candidate, such as with `npx`, then delete the folder.
+
+To fix what you find, fix it on main, then cherry-pick the fix onto the release branch and set the next candidate's version:
+
+```sh
+git switch release/0.1
+git cherry-pick COMMIT
+bartleby release 0.1.0-rc.1
+```
+
+Replace `COMMIT` with the fix's commit on main. Then run the commands `bartleby release` prints.
+
+## Set the version
+
+```sh
+bartleby release
+```
+
+Run it on the release branch, or on main if you didn't test a candidate. `bartleby release` asks for the version, sets the version in the version files, moves what's under Unreleased under the new version, and writes the release notes to `.bartleby/drafts/`.
+
+## Commit, tag, and publish
+
+Check the release notes, then run the commands `bartleby release` printed: commit, tag, push, create the GitHub release, and publish. If you started on main, they start the release branch first. If a workflow in `.github/workflows/` publishes the release, `bartleby release` says so, and also prints the commands to publish by hand, for when the workflow can't.
+
+## Bring the release into main
+
+Main needs the release's changelog section, but not its version. Run the last commands `bartleby release` printed: they switch to main, take the release commit without committing it, keep main's version files, and set the next dev version, such as 0.2.0-dev.0. Then run the commands it prints for the dev version, which commit the changelog section with it.
+
+If `CHANGELOG.md` conflicts because main gained entries meanwhile, keep main's new entries under Unreleased and the release's section below them, holding only what the release shipped.
+
+## Optional: Announce the release
+
+Draft a microblog post and a newsletter:
+
+```sh
+bartleby draft microblog release --release-version VERSION
+bartleby draft newsletter release --release-version VERSION
+```
+
+For a blog post, such as a launch post:
+
+```sh
+bartleby draft post release --release-version VERSION
+```
+
+Replace `VERSION` with the version you released, such as `0.1.0`. Finish the drafts, then post and send them yourself.
+
+## Release a patch
+
+For a fix to 0.1, such as 0.1.1, fix the bug on main, with its changelog entry under Unreleased. Then pick the fix onto the release branch:
+
+```sh
+git switch release/0.1
+git cherry-pick COMMIT
+```
+
+Replace `COMMIT` with the fix's commit on main. If `CHANGELOG.md` conflicts, keep only the fix's entry under Unreleased.
+
+Then release 0.1.1 from [Set the version](#set-the-version), and bring it into main. For a patch, main keeps its dev version, so `bartleby release` prints the commit instead of setting the next dev version.
+
+## Republish the page
+
+If the Pages workflow publishes the project's page, pushing a version tag publishes it. To publish a page fix between releases, cherry-pick it onto the release branch, then run the Pages workflow from the Actions tab and choose the release branch. Don't run it from main: main's page would show the next dev version.
+
+Before the first time, in the repo's Settings, under Environments, open github-pages and add a branch rule for `release/*`.
