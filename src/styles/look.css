@@ -43,7 +43,7 @@
 }
 
 .code {
-	padding: var(--_space) var(--_space) calc(var(--_space) * 0.75);
+	padding: var(--_space) var(--_space) calc(var(--_space) * 1.5);
 	color: var(--callie-code-ink, var(--_ink));
 	background: var(--callie-code-background, transparent);
 	border-start-start-radius: calc(var(--_radius) - 1px);

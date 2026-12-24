@@ -5,7 +5,7 @@ callie-py[bare]::part(block) {
 }
 callie-py[bare]::part(code) {
 	font-size: 1rem;
-	padding-block-end: 0.75rem;
+	padding-block-end: 1.25rem;
 }
 callie-py[bare]::part(output) {
 	margin-block-start: 0.75rem;
