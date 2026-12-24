@@ -1,13 +1,50 @@
 # Decisions
 
-Choices made while building Callie without someone to ask, with what else was possible. Each is meant to be easy to undo.
+Choices made while building Callie, with what else was possible. Each is meant to be easy to undo.
 
 ## Set by Suzen before the build
 
-- No license. The package says `UNLICENSED`, the same as Bartleby.
+- No license. The package says `UNLICENSED`, as Bartleby's did then. Bartleby has since moved to the MIT License.
 - One quiet panel: code, then controls, then output below a hairline.
 - Two quiet tones for code: comments in muted ink, keywords and strings in the accent.
 - Teal by default.
 - A server block says where it runs, and asks once a page before sending any code.
 
 ## Made during the build
+
+Suzen was away for these.
+
+### How blocks behave
+
+- **A block without a `session` starts fresh on every run.** So a second run can't pass only because of what the first left behind. The other way is to keep a block's variables until Reset.
+- **Reset puts back the code and saved output, and leaves a session's variables alone.** Clearing them would surprise the other blocks that share them. The other way is a second button to clear variables.
+- **No autorun.** Python is a 6 MB download, so it waits for a reader. A page can call `run()` itself.
+- **Stopping restarts Python on most pages.** Interrupting it without a restart needs cross-origin isolation, which GitHub Pages and most static hosts can't turn on. Callie uses the interrupt when it can.
+- **Output stops at 200,000 characters.** More would slow the page down, and the block says what's left out. The number is in `src/python/runner.py`.
+- **HTML results are off unless the author adds `rich-output`,** and then they show in a frame that can't run scripts. The other way is to show them in the page, which would let code change it.
+- **After a reader edits the code, a new figure's description says so.** The author's words may not fit it anymore.
+- **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
+
+### How it's built
+
+- **The worker is inside `callie-pyodide.js` and starts from a `blob:` address.** Browsers don't start workers from another origin, so a separate file would break loading from a CDN. The cost is that a content security policy needs `worker-src blob:`.
+- **A plain text field comes first, and CodeMirror loads when someone starts editing.** It's 124 KB gzipped, so readers who only press Run never download it. On touch screens the plain field stays, because it works better with phone keyboards.
+- **Highlighting before that is a small tokenizer in `src/highlight.ts`.** It knows comments, strings, numbers, keywords, and names after `def` and `class`, and not much else. A real parser would use up the 15 KB.
+- **Settings for the whole page are `<meta name="callie-...">` tags.** A script that sets them would have to run before Callie, and `<meta>` doesn't.
+- **Callie speaks Jupyter's protocol itself.** The official client is much bigger than all of Callie. The cost is that we have to follow protocol changes.
+- **The default look has copies of Bartleby's values, not a link to its file.** So a block looks right on any page. A test fails when Bartleby's values change, and `npm run generate` updates them.
+- **Pyodide loads from jsDelivr at an exact version.** Updating it is a release of Callie, so a page never changes on its own.
+
+### PyTorch
+
+- **Both routes work, so both ship.** The browser one is an experiment, and the server one is for regular PyTorch.
+- **The browser route uses the `mmtftr/pyodide-pytorch` build.** It's one person's work, so its checksum is pinned. `torchnative` from PyPI imports but can't compute `mse_loss`. `seo-rii/pyodide-libs` points to the same `mmtftr` build.
+- **Callie doesn't have a `torch` shortcut.** Authors list the wheel's address, which makes the version and the host plain to see. The other way is to know the word `torch` and host the wheel for everyone, which is a lot to promise for an unofficial build.
+- **The project page hosts the wheel,** which adds 27 MB to the site. To leave it out, delete the PyTorch section from `site/index.md` and the last lines of `scripts/site.ts`.
+
+### Working on the project
+
+- **Straight to main, with no pull request.** Suzen offered this partway through. Notes that would have gone in the pull request are in a separate document.
+- **Firefox and WebKit are tested only in CI.** The machine Callie was built on had only Chromium.
+- **CI runs one browser test at a time.** Starting Python keeps a core busy, and with three at once some tests ran out of time.
+- **The Pages workflow is Bartleby's, but it runs `npm run site`.** The page needs Callie's own files next to it.

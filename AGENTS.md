@@ -6,7 +6,7 @@ Callie is one custom element, `<callie-py>`, that makes the Python in a page run
 
 ```sh
 npm ci
-npm run check          # types, Biome, and markdownlint
+npm run check          # types, Biome, markdownlint, and Bartleby
 npm run format         # fix what those can fix
 npm test               # build, then unit tests
 npm run test:browser   # build, then browser tests in Chromium
@@ -16,7 +16,7 @@ npm run site           # build the project page into _site/
 npm run generate       # copy values from Bartleby and Pyodide again, after updating either
 ```
 
-Set `CALLIE_BROWSERS=chromium,firefox,webkit` to run the browser tests in more than one browser.
+Browser tests also need Python 3.13 with the packages in `test/requirements.txt`, for a local Jupyter server and regular PyTorch. If that isn't your `python3`, set `CALLIE_PYTHON` to it. Set `CALLIE_BROWSERS=chromium,firefox,webkit` to test in more than one browser.
 
 ## Where things are
 
@@ -24,6 +24,8 @@ Set `CALLIE_BROWSERS=chromium,firefox,webkit` to run the browser tests in more t
 - `src/runtimes/types.ts` is the interface between a block and whatever runs its Python. `pyodide.ts` and `jupyter.ts` implement it.
 - `src/python/runner.py` runs a reader's code in both. It's plain Python with no dependencies.
 - `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.
+- `site/index.md` is the project page, which Bartleby builds. Tests run its blocks and compare them with their saved output.
+- `binder/` is the Binder environment for this repo's examples.
 - `src/*.generated.ts` files come from `scripts/generate.ts`. Don't edit them.
 
 ## Rules

@@ -165,17 +165,23 @@ print(f"distance ∝ days to the power {power.item():.3f}")
 
 This is an unofficial build. It doesn't have `torch.compile`, GPUs, or data loader workers. For regular PyTorch, a block can use a Jupyter server or start one with Binder, and it says so before any code leaves the browser. The [runtimes guide](https://github.com/codesue/callie/blob/main/docs/runtimes.md) covers both.
 
+## Install
+
+Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie), put the files in `dist/` on your site, and load the script:
+
+```html
+<script type="module" src="callie/callie.js"></script>
+```
+
 ## Usage
 
-Callie isn't on npm yet. To try it, build it from [the repo](https://github.com/codesue/callie) and put the files in `dist/` on your site. Then load the script and wrap a code block:
+Wrap a code block, and list the packages it imports:
 
 <!-- Bartleby's code blocks can't be scrolled from a keyboard in Safari without tabindex. -->
 
-<pre tabindex="0"><code>&lt;script type="module" src="callie/callie.js"&gt;&lt;/script&gt;
-
-&lt;callie-py packages="numpy"&gt;
+<pre tabindex="0"><code>&lt;callie-py packages="numpy"&gt;
   &lt;pre&gt;&lt;code&gt;import numpy as np
 np.arange(3)&lt;/code&gt;&lt;/pre&gt;
 &lt;/callie-py&gt;</code></pre>
 
-In Markdown, leave a blank line inside the tags and use a fenced code block, as this page does. Shift+Enter runs a block, and Tab always moves on.
+In Markdown, leave a blank line inside the tags and use a fenced code block, as this page does. Shift+Enter runs a block, and Tab always moves on. The [README](https://github.com/codesue/callie#readme) has the rest.

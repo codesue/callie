@@ -319,3 +319,20 @@ test("works under a strict content security policy", async ({ page }) => {
 	await expect(output).toHaveText("'edited'");
 	expect(refused).toEqual([]);
 });
+
+test("can be made and run from JavaScript", async ({ page }) => {
+	await open(page, "<div id=here></div>");
+	const found = await page.evaluate(async () => {
+		const made = document.createElement("callie-py");
+		made.code = "6 * 7";
+		const states: string[] = [];
+		document.addEventListener("callie-state", () => states.push(made.state));
+		document.querySelector("#here")?.append(made);
+		await made.run();
+		return { code: made.code, states };
+	});
+	expect(found.code).toBe("6 * 7");
+	expect(found.states.at(0)).toBe("loading");
+	expect(found.states.at(-1)).toBe("idle");
+	await expect(parts(page).output).toHaveText("42");
+});

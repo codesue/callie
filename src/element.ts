@@ -130,11 +130,13 @@ export class CalliePy extends Base {
 
 	/** The code as it is now, with the reader's edits. */
 	get code(): string {
-		return this.#editor?.value ?? this.#input?.value ?? "";
+		if (!this.#ready) return dedent(this.#readCode());
+		return this.#editor?.value ?? this.#input.value;
 	}
 
 	set code(text: string) {
-		if (this.#editor) this.#editor.value = text;
+		if (!this.#ready) this.textContent = text;
+		else if (this.#editor) this.#editor.value = text;
 		else {
 			this.#input.value = text;
 			renderCode(this.#source, text);

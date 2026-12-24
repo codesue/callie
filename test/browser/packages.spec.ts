@@ -107,15 +107,20 @@ test("says plainly when a package can't run in the browser", async ({
 });
 
 test("tells a bad connection from a bad package name", async ({ page }) => {
-	await page.route("https://pypi.org/**", (route) => route.abort());
-	await open(page, block("import humanize", 'packages="humanize"'));
-	const { run, output } = parts(page);
-	await run.click();
-	await expect(output).toContainText("Couldn't download humanize.");
-	await page.unroute("https://pypi.org/**");
-	await run.click();
-	await expect(run).toBeVisible();
-	await expect(output).toBeHidden();
+	await open(
+		page,
+		block("'ready'") + block("import humanize", 'packages="humanize"'),
+	);
+	const [first, second] = [parts(page, 0), parts(page, 1)];
+	await first.run.click();
+	await expect(first.output).toHaveText("'ready'");
+	await page.context().setOffline(true);
+	await second.run.click();
+	await expect(second.output).toContainText("Couldn't download humanize.");
+	await page.context().setOffline(false);
+	await second.run.click();
+	await expect(second.status).toHaveText("Done, with nothing to show");
+	await expect(second.output).toBeHidden();
 });
 
 test("installs only what the author listed", async ({ page }) => {

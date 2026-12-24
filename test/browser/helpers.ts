@@ -1,6 +1,30 @@
-import type { Locator, Page } from "@playwright/test";
+import { type Locator, type Page, test as plainTest } from "@playwright/test";
 
-export { expect, test } from "@playwright/test";
+export { expect } from "@playwright/test";
+
+/** Logs what each block says when a test fails, for browsers that only CI has. */
+export const test = plainTest.extend<{ explain: undefined }>({
+	explain: [
+		async ({ page }, use, info) => {
+			await use(undefined);
+			if (info.status === info.expectedStatus || page.isClosed()) return;
+			const blocks = await page
+				.locator("callie-py")
+				.evaluateAll((all) =>
+					all.map((block) =>
+						["status", "output"].map(
+							(name) =>
+								block.shadowRoot
+									?.querySelector(`.${name}`)
+									?.textContent?.slice(0, 200) ?? "",
+						),
+					),
+				);
+			console.log("[page] status and output:", JSON.stringify(blocks));
+		},
+		{ auto: true },
+	],
+});
 
 export interface PageOptions {
 	/** The origin callie.js loads from. */
