@@ -385,7 +385,9 @@ export class CalliePy extends Base {
 		if (place && place.kind !== "pyodide")
 			facts.push(["place", `Runs on ${place.host}`]);
 		const members = this.#members();
-		const first = members.length > 1 && members[0] === this;
+		// While the blocks run, the button stays where it was pressed.
+		const top = members.find((block) => block.#stopAll) ?? members[0];
+		const first = members.length > 1 && top === this;
 		this.#describeAll(first ? members.length : 0);
 		if (this.#session && !first) {
 			const others = members.length - 1;
@@ -463,6 +465,7 @@ export class CalliePy extends Base {
 		}
 		this.#stopAll = undefined;
 		this.#sayAll(last);
+		for (const block of this.#members()) block.#describe();
 		if (last) this.#speak(last);
 	}
 
@@ -663,7 +666,7 @@ export class CalliePy extends Base {
 		const earlier = members.slice(0, members.indexOf(this));
 		if (type === "NameError" && earlier.some((block) => !block.#ran))
 			return [
-				`This block uses variables from the ones above it. To run them in order, press ${runAllLabel(members.length)} on the first one.`,
+				`This block uses variables from the ones above it. To run them in order, press ${runAllLabel(members.length)} above the first one.`,
 			];
 		return [];
 	}

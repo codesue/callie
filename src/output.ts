@@ -44,6 +44,8 @@ export class OutputView {
 	#tail = new Text();
 	#line = "";
 	#pending = false;
+	/** The code ended with an error, so its last line should be in view. */
+	#ended = false;
 	/** Figures with a clear background, and the colors they were drawn in. */
 	readonly #drawn = new Map<HTMLImageElement, ReturnType<typeof colorsOf>>();
 	#sources: HTMLSourceElement[] = [];
@@ -249,6 +251,8 @@ export class OutputView {
 			traceback.slice(0, start),
 			make("span", "error", "error", traceback.slice(start)),
 		);
+		// Its last line says what went wrong, even under a tall figure.
+		this.#ended = true;
 		this.#add(pre);
 	}
 
@@ -363,8 +367,12 @@ export class OutputView {
 			element.scrollHeight - element.scrollTop - element.clientHeight < 40;
 		requestAnimationFrame(() => {
 			this.#pending = false;
-			if (follow && element.querySelector(".printed, .question"))
+			if (
+				this.#ended ||
+				(follow && element.querySelector(".printed, .question"))
+			)
 				element.scrollTop = element.scrollHeight;
+			this.#ended = false;
 			this.#letScroll();
 		});
 	}

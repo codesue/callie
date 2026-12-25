@@ -289,6 +289,30 @@ test("saved text, tables, and figures stay in the author's order", async ({
 	await expect(output).toHaveAttribute("tabindex", "0");
 });
 
+test("the line that names an error is in view under a tall figure", async ({
+	page,
+}) => {
+	const code =
+		"import matplotlib.pyplot as plt\nplt.figure(figsize=(6, 6))\nplt.plot([1, 2])\nplt.show()\n1 / 0";
+	await open(page, block(code, PLOTS));
+	const { run, output } = parts(page);
+	await run.click();
+	const error = output.locator(".error");
+	await expect(error).toHaveText("ZeroDivisionError: division by zero");
+	const bottoms = () =>
+		Promise.all(
+			[output, error].map((part) =>
+				part.evaluate((element) => element.getBoundingClientRect().bottom),
+			),
+		);
+	await expect
+		.poll(async () => {
+			const [panel = 0, line = 0] = await bottoms();
+			return line - panel;
+		})
+		.toBeLessThanOrEqual(0);
+});
+
 for (const colorScheme of ["light", "dark"] as const)
 	test(`a saved figure fits a ${colorScheme} page without JavaScript`, async ({
 		browser,

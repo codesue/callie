@@ -84,11 +84,9 @@ test("input() works on isolated pages in every browser", async ({ page }) => {
 	await play(page);
 });
 
-test("says so where input() can't work, and keeps the saved output", async ({
-	page,
-}) => {
-	// Takes away what lets Python wait, as in a browser from before 2025.
-	await page.addInitScript(() => {
+/** Takes away what lets Python wait, as in a browser from before 2025. */
+const cantWait = (page: Page) =>
+	page.addInitScript(() => {
 		const Plain = Blob;
 		globalThis.Blob = class extends Plain {
 			constructor(parts: BlobPart[] = [], options?: BlobPropertyBag) {
@@ -100,6 +98,11 @@ test("says so where input() can't work, and keeps the saved output", async ({
 			}
 		};
 	});
+
+test("says so where input() can't work, and keeps the saved output", async ({
+	page,
+}) => {
+	await cantWait(page);
 	await open(
 		page,
 		block(GAME, 'session="s"', SAVED) +
@@ -117,6 +120,35 @@ test("says so where input() can't work, and keeps the saved output", async ({
 	await expect(unsaved.output).toHaveText(`${CANT}Hi`);
 	await last.run.click();
 	await expect(last.output).toHaveText("2");
+});
+
+test("code that catches every error still ends where input() can't work", async ({
+	page,
+}) => {
+	const loops = [
+		// The way many beginners check a number.
+		'while True:\n    try:\n        n = int(input("N? "))\n        break\n    except:\n        print("Not a number")',
+		"while True:\n    try:\n        try:\n            input()\n        except BaseException:\n            pass\n    except: pass",
+		"def ask():\n    try:\n        return input()\n    except BaseException:\n        return 'Io'\nprint(ask())",
+		"import asyncio\nasync def ask():\n    while True:\n        try: input()\n        except: await asyncio.sleep(0)\nawait ask()",
+		"import contextlib\nwith contextlib.suppress(BaseException):\n    input()",
+	];
+	await cantWait(page);
+	await open(
+		page,
+		loops.map((code) => block(code, 'session="s"')).join("") +
+			block("try:\n    1 / 0\nexcept:\n    print('fine')", 'session="s"'),
+	);
+	for (const i of loops.keys()) {
+		const { run, output } = parts(page, i);
+		await run.click();
+		await expect(output, `loop ${i}`).toHaveText(CANT, { timeout: 30_000 });
+		await expect(run).toHaveText("Run");
+	}
+	// The next run isn't held to it.
+	const next = parts(page, loops.length);
+	await next.run.click();
+	await expect(next.output).toHaveText("fine");
 });
 
 test("Stop ends a question, and variables stay", async ({ page }) => {

@@ -94,6 +94,33 @@ test("Run all is there only while blocks share a session", async ({ page }) => {
 	await expect(all).toHaveCount(0);
 });
 
+test("Stop all stays where it was pressed when a block is added above", async ({
+	page,
+}) => {
+	await open(
+		page,
+		block("import time\nwhile True: time.sleep(0.01)", SESSION) +
+			block("2", SESSION),
+	);
+	const old = page.locator("callie-py").first();
+	await old.evaluate((element) => element.setAttribute("id", "old"));
+	const all = page.locator("#old .all");
+	await all.click();
+	await expect(parts(page).status).toHaveText("Running", { timeout: 60_000 });
+	await page.locator("main").evaluate((element) => {
+		const added = document.createElement("callie-py");
+		added.setAttribute("session", "moons");
+		added.textContent = "0";
+		element.prepend(added);
+	});
+	await expect(page.locator(".all:visible")).toHaveCount(1);
+	await expect(all).toHaveText(/^Stop all/);
+	await all.click();
+	await expect(all).toBeHidden();
+	await expect(parts(page).host.locator(".all")).toHaveText(/^Run all 3/);
+	await expect(parts(page, 1).status).toContainText("Stopped");
+});
+
 test("saying no to a server ends it quietly", async ({ page }) => {
 	const server = `${SESSION} jupyter-url="http://localhost:8890"`;
 	await open(page, block("1", server) + block("2", server));

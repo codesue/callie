@@ -177,6 +177,9 @@ class Runner:
         self._shown = []
         self._session = None
         self._rich = False
+        # What ends a run that can't get an answer, and the tool that repeats it.
+        self._ending = None
+        self._watching = None
         self._colors = None
         # Each session's Matplotlib settings, with the colors they started from.
         self._settings = {}
@@ -268,6 +271,7 @@ class Runner:
             exec(body, module.__dict__)
             if last:
                 self._show_value(eval(last, module.__dict__), rich)
+            self._insist()
             self.show_figures()
         except BaseException as error:
             self._report(error)
@@ -286,6 +290,7 @@ class Runner:
                 if last.co_flags & inspect.CO_COROUTINE:
                     value = await value
                 self._show_value(value, rich)
+            self._insist()
             self.show_figures()
         except BaseException as error:
             self._report(error)
@@ -317,6 +322,7 @@ class Runner:
             self.start_colors()
 
         def undo():
+            self._relent()
             self.flush_text()
             self._close_figures()
             self._keep_settings()
@@ -332,6 +338,36 @@ class Runner:
 
         return undo
 
+    def _end_with(self, error):
+        """Raises an error again on every line, so a bare except can't go on without an answer."""
+        self._ending = error
+        watch = getattr(sys, "monitoring", None)
+        if watch is None or self._watching is not None:
+            return
+        self._watching = next((n for n in (3, 4) if not watch.get_tool(n)), None)
+        if self._watching is None:
+            return
+
+        def line(code, number):
+            if code.co_filename not in self._files:
+                return watch.DISABLE
+            raise error
+
+        watch.use_tool_id(self._watching, "callie")
+        watch.register_callback(self._watching, watch.events.LINE, line)
+        watch.set_events(self._watching, watch.events.LINE)
+
+    def _insist(self):
+        if self._ending:
+            raise self._ending
+
+    def _relent(self):
+        self._ending = None
+        if self._watching is not None:
+            sys.monitoring.set_events(self._watching, 0)
+            sys.monitoring.free_tool_id(self._watching)
+            self._watching = None
+
     def _input(self, prompt="", /):
         return self._answer(prompt)
 
@@ -346,7 +382,8 @@ class Runner:
         try:
             answer = self._ask(str(prompt), secret)
         except NotImplementedError as error:
-            raise _CantAsk(str(error)) from None
+            self._end_with(_CantAsk(str(error)))
+            raise self._ending from None
         if answer is None:
             raise KeyboardInterrupt
         return answer

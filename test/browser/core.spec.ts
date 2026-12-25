@@ -241,7 +241,7 @@ test("shares variables within a session and says so", async ({ page }) => {
 
 	await use.run.click();
 	await expect(use.output).toContainText(
-		"This block uses variables from the ones above it. To run them in order, press Run both on the first one.",
+		"This block uses variables from the ones above it. To run them in order, press Run both above the first one.",
 	);
 	await define.run.click();
 	await expect(define.status).toHaveText("Done, with nothing to show");
