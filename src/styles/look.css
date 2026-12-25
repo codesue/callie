@@ -19,7 +19,7 @@
 	--_radius: var(--callie-radius, var(--bartleby-radius-md));
 	--_small: var(--callie-text-small, var(--bartleby-text-small));
 	--_space: var(--callie-space, var(--bartleby-space-4));
-	--_copy: var(--callie-copy-width, 4.5rem);
+	--_copy: var(--callie-copy-width, 3rem);
 
 	margin-block: var(--callie-margin, 1.5rem);
 	color: var(--_ink);
@@ -59,8 +59,7 @@
 
 /*
  * Copy sits in the corner, over the end of the first line. That line leaves
- * room for it, so a long one scrolls clear. A narrow block has no room to
- * spare, so there the code starts below it.
+ * room for it, so a long one scrolls clear.
  *
  * A percentage here would keep this width out of the grid's column, and
  * Firefox then stops scrolling before the end.
@@ -74,13 +73,8 @@
 	padding-inline-end: calc(var(--_copy) - var(--_space));
 }
 
-.about:not([hidden]) ~ .code :is(.source, .cm-line:first-child),
-.narrow :is(.source, .cm-line:first-child) {
+.about:not([hidden]) ~ .code :is(.source, .cm-line:first-child) {
 	--_copy: var(--_space);
-}
-
-.narrow .about[hidden] ~ .code {
-	padding-block-start: calc(var(--_space) * 2.5);
 }
 
 .input {
@@ -118,8 +112,8 @@ button:hover {
 }
 
 /*
- * Copy lines up with whatever is beside it. Its lowest pixels are see-through,
- * so it doesn't touch the second line.
+ * Copy lines up with the text beside it, so it takes that text's size. Its
+ * lowest pixels are see-through, so it doesn't touch the second line.
  */
 .copy {
 	position: absolute;
@@ -127,7 +121,10 @@ button:hover {
 	inset-block-start: 0;
 	inset-inline-end: 0;
 	margin: 0;
-	padding: var(--_above, var(--_space)) var(--_space) 0;
+	padding: var(--_above, var(--_space)) var(--_space) 0
+		calc(var(--_space) * 0.75);
+	font-size: var(--callie-text-code, var(--bartleby-text-code));
+	line-height: var(--callie-leading-code, var(--bartleby-leading-code));
 	background:
 		linear-gradient(
 			var(--callie-code-background, transparent),
@@ -143,7 +140,11 @@ button:hover {
 	outline-offset: -2px;
 }
 
-.narrow,
+.copied,
+.copied:hover {
+	color: var(--_accent);
+}
+
 .about:not([hidden]) + .copy {
 	--_above: calc(var(--_space) * 0.5);
 }

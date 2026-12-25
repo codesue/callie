@@ -132,6 +132,22 @@ button,
 	margin-inline-start: 0.5rem;
 }
 
+/* As tall as a line of text, so the icon in it lines up with one. */
+.copy svg {
+	display: block;
+	inline-size: var(--callie-icon-size, 1rem);
+	block-size: 1lh;
+}
+
+.copy .check,
+.copied .sheets {
+	display: none;
+}
+
+.copied .check {
+	display: inline;
+}
+
 .toolbar {
 	clear: both;
 	display: flex;

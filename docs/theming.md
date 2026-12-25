@@ -62,7 +62,8 @@ These color one place each, and fall back to the ones above:
 | `--callie-radius-figure` | Figures' corners | 4px |
 | `--callie-border-width` | The width of borders and lines | 1px |
 | `--callie-control-size` | The height of buttons, and so of the line | 44px |
-| `--callie-copy-width` | The room for Copy after a long first line | 4.5rem |
+| `--callie-copy-width` | The room for Copy after a long first line | 3rem |
+| `--callie-icon-size` | The icon in Copy | 1rem |
 | `--callie-run-width` | The room for the words Run and Stop before a message starts | 4.5rem |
 | `--callie-output-max-height` | How tall output gets before it scrolls | 30rem |
 

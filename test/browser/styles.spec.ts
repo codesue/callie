@@ -397,16 +397,39 @@ test("Copy never hides code for good", async ({ page }) => {
 		return (box?.scrollWidth ?? 0) - (box?.clientWidth ?? 0);
 	});
 	expect(scrolls).toBe(0);
-	// On a phone, the code starts below it.
+	// The same goes for a phone, in the fuller editor and in the plain field.
 	await page.setViewportSize({ width: 360, height: 740 });
-	const gap = async () => {
-		const button = await copy.boundingBox();
-		const first = await host.locator(".cm-line").first().boundingBox();
-		return (first?.y ?? 0) - (button?.y ?? 0) - (button?.height ?? 0);
-	};
-	// The block finds out that it's narrow a moment after the page does.
-	await expect.poll(gap).toBeGreaterThanOrEqual(-6);
+	const clear = async (selector: string) =>
+		(await start()) - (await endOfLine(selector));
+	// The editor measures itself a moment after the page changes size.
+	await expect.poll(() => clear(".cm-line")).toBeGreaterThanOrEqual(0);
+	await open(page, block(`${long}\nx = 1`));
+	await expect
+		.poll(() => clear(".source .token-comment"))
+		.toBeGreaterThanOrEqual(0);
 });
+
+for (const [name, attributes, beside] of [
+	["code", "", ".source .token-keyword"],
+	["title", 'session="moons"', ".about"],
+])
+	test(`Copy lines up with the ${name} beside it`, async ({ page }) => {
+		await open(page, block("import math\nmath.tau", attributes));
+		const { host } = parts(page);
+		/** The middle of what's drawn, without the space around it. */
+		const middle = (selector: string | undefined) =>
+			host.evaluate((element, wanted) => {
+				const found = element.shadowRoot?.querySelector(wanted ?? "");
+				if (!found) throw new Error(`There's no ${wanted}.`);
+				const range = document.createRange();
+				range.selectNodeContents(found);
+				const text = found.textContent ? range : found;
+				const { top, bottom } = text.getBoundingClientRect();
+				return (top + bottom) / 2;
+			}, selector);
+		const apart = (await middle(".sheets")) - (await middle(beside));
+		expect(Math.abs(apart)).toBeLessThanOrEqual(2);
+	});
 
 test("one property changes the accent everywhere", async ({ page }) => {
 	await open(page, block("x = 'Io'"), {
@@ -618,13 +641,19 @@ test("copies the code as it is now", async ({ page, browserName }) => {
 	await open(page, block("x = 1"));
 	const { host, code, copy, spoken } = parts(page);
 	await type(page, code, "x = 2");
+	const [sheets, check] = [host.locator(".sheets"), host.locator(".check")];
+	await expect(sheets).toBeVisible();
+	await expect(check).toBeHidden();
 	await copy.click();
-	await expect(host.locator(".copy")).toHaveText("Copied");
+	await expect(check).toBeVisible();
+	await expect(sheets).toBeHidden();
 	await expect(spoken).toHaveText("Copied.");
 	await expect(copy).toBeVisible();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 		"x = 2",
 	);
+	await expect(sheets).toBeVisible();
+	await expect(check).toBeHidden();
 });
 
 test("copies when the browser refuses its clipboard", async ({ page }) => {
@@ -646,7 +675,7 @@ test("copies when the browser refuses its clipboard", async ({ page }) => {
 		});
 	const before = await place();
 	await copy.click();
-	await expect(host.locator(".copy")).toHaveText("Copied");
+	await expect(host.locator(".check")).toBeVisible();
 	await expect(copy).toBeFocused();
 	expect(await place()).toEqual(before);
 	await page.locator("#paste").focus();

@@ -4,7 +4,7 @@ Choices made while building Callie, with what else was possible. Each is meant t
 
 ## Set by Suzen before the build
 
-- No license. The package says `UNLICENSED`, as Bartleby's did then. Bartleby has since moved to the MIT License.
+- No license until Callie is done. The package says `UNLICENSED` until then.
 - One quiet panel: code, then controls, then output below a hairline.
 - Two quiet tones for code: comments in muted ink, keywords and strings in the accent.
 - Teal by default.
@@ -30,9 +30,10 @@ Suzen was away for these.
 - **Rich output has the block's font, but not a web font.** A frame can't use the page's web fonts, so it takes the next font in the list.
 - **The whole line between the code and its output is Run.** Suzen picked it from sketches of four places for the buttons, after turning down a round one. It's a big target on a phone, and it fills with color as Python downloads. `bare` keeps a plain row.
 - **The word Run is darker than the accent, and messages on the line are in full ink.** On its tint, plain teal has a contrast of 4.1 to 1, and small text needs 4.5. The other way is a paler tint, which is hard to see.
-- **Copy is in the top corner, and Reset is on the Run line.** They used to sit side by side, and it was too easy to press the wrong one. A corner is where most code blocks have Copy. In a narrow block, the code starts below it.
+- **Copy is in the top corner, and Reset is on the Run line.** They used to sit side by side, and it was too easy to press the wrong one. A corner is where most code blocks have Copy. A long first line scrolls clear of it.
 - **Reset shows up after the first run or edit.** Until then there's nothing to put back, so the line is all Run. The other way is to always show it, as p5.js's reference does.
-- **Copy answers in the button.** It says "Copied" for 2 seconds. The message used to be on the Run line, which is now on the other side of the code.
+- **Copy is an icon.** Suzen found the word too big next to a title or a comment. Screen readers and tooltips still say Copy. The other way is smaller text.
+- **Copy answers in the button.** The icon turns into a check for 2 seconds. The message used to be on the Run line, which is now on the other side of the code.
 - **"Running" shows after 0.3 seconds.** On a phone a message has its own line, so quicker runs made the output jump.
 - **Shift+Enter isn't written beside Run.** Suzen found it distracting. The shortcut works, screen readers announce it, and the README names it.
 - **The guides put code straight in the tag, with no `<pre><code>`.** Suzen didn't love writing those by hand. They still work, and Markdown writes them for you. The cost is that plain code runs together on one line until Callie loads, and the README says how to avoid that.
@@ -59,8 +60,11 @@ Suzen was away for these.
 
 ### The project page
 
+- **The page opens with the problem Callie solves.** It used to open with what Suzen likes. A reader wants to know what it does for them.
+- **No whimsy.** Suzen would rather get things right and make them intuitive. So the page has no jokes, and numbers you can drag are off the list.
 - **One demo replaced five sections.** The page had eight blocks in a row, and Suzen said that was too much. Figures, looks, and PyTorch are choices in the demo now. Shared variables are only in the README.
 - **The demo shows the HTML for what you pick, and a test pastes it into an empty page.** It has to look and run the same there.
+- **That HTML is as wide as the demo and always in view.** Suzen liked seeing it and the block together. A tab was a close second, and a title bar with a Copy HTML button was a no.
 - **The demo's HTML is in `scripts/widgets/`, as on Bartleby's page.** Bartleby 0.3.0 ends a wide figure at its first blank line, and Python has blank lines.
 
 ### Working on the project

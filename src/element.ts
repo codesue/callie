@@ -17,13 +17,18 @@ const NARROW = 480;
 /** In milliseconds. Quicker runs would only flash the message. */
 const RUNNING_AFTER = 300;
 
-/** In milliseconds. How long Copy says "Copied". */
+/** In milliseconds. How long Copy shows a check. */
 const COPIED_FOR = 2000;
 
 const TEMPLATE = `
 <div class="block" part="block" role="group">
 <p class="about" part="about" hidden></p>
-<button class="copy" part="button copy" type="button">Copy</button>
+<button class="copy" part="button copy" type="button" title="Copy">
+<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path class="sheets" d="M7.25 5.5h5A1.75 1.75 0 0 1 14 7.25v5A1.75 1.75 0 0 1 12.25 14h-5a1.75 1.75 0 0 1-1.75-1.75v-5A1.75 1.75 0 0 1 7.25 5.5ZM3.5 10.5h-.25A1.25 1.25 0 0 1 2 9.25v-6A1.25 1.25 0 0 1 3.25 2h6a1.25 1.25 0 0 1 1.25 1.25v.25"/>
+<path class="check" d="m3 8.5 3.25 3.25L13 4.75"/>
+</svg>
+</button>
 <div class="code" part="code">
 <pre class="source under" part="source" aria-hidden="true"></pre>
 <textarea class="input" part="input" aria-label="Python code" aria-describedby="hint" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" rows="1"></textarea>
@@ -196,11 +201,11 @@ export class CalliePy extends Base {
 				return;
 			}
 		}
-		this.#copy.textContent = "Copied";
+		this.#copy.classList.add("copied");
 		this.#speak("Copied.");
 		clearTimeout(this.#copied);
 		this.#copied = setTimeout(() => {
-			this.#copy.textContent = "Copy";
+			this.#copy.classList.remove("copied");
 		}, COPIED_FOR);
 	}
 
