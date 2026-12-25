@@ -61,9 +61,13 @@
  * Copy sits in the corner, over the end of the first line. That line leaves
  * room for it, so a long one scrolls clear. A narrow block has no room to
  * spare, so there the code starts below it.
+ *
+ * A percentage here would keep this width out of the grid's column, and
+ * Firefox then stops scrolling before the end.
  */
 .source {
-	min-inline-size: max(100%, var(--_first, 0ch) + var(--_copy) - var(--_space));
+	inline-size: auto;
+	min-inline-size: calc(var(--_first, 0ch) + var(--_copy) - var(--_space));
 }
 
 .cm-line:first-child {

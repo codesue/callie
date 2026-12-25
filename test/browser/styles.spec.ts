@@ -422,11 +422,13 @@ test("Copy never hides code for good", async ({ page }) => {
 	expect(scrolls).toBe(0);
 	// On a phone, the code starts below it.
 	await page.setViewportSize({ width: 360, height: 740 });
-	const button = await copy.boundingBox();
-	const first = await host.locator(".cm-line").first().boundingBox();
-	expect(first?.y).toBeGreaterThanOrEqual(
-		(button?.y ?? 0) + (button?.height ?? 0) - 6,
-	);
+	const gap = async () => {
+		const button = await copy.boundingBox();
+		const first = await host.locator(".cm-line").first().boundingBox();
+		return (first?.y ?? 0) - (button?.y ?? 0) - (button?.height ?? 0);
+	};
+	// The block finds out that it's narrow a moment after the page does.
+	await expect.poll(gap).toBeGreaterThanOrEqual(-6);
 });
 
 test("one property changes the accent everywhere", async ({ page }) => {
