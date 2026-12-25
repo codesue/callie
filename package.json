@@ -20,7 +20,7 @@
 	"bugs": "https://github.com/codesue/callie/issues",
 	"type": "module",
 	"bin": {
-		"callie": "./tools/callie.js"
+		"callie": "tools/callie.js"
 	},
 	"main": "./dist/callie.js",
 	"types": "./dist/callie.d.ts",

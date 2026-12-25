@@ -9,12 +9,12 @@ The first version of Callie, a tag that makes the Python on a web page runnable.
 ### Added
 
 - `<callie-py>` makes the Python in it runnable, with Run, Stop, Reset, and Copy. Readers can change the code, unless the block is `readonly`.
-- Python runs in the reader's browser with Pyodide 314.0.8. It downloads on the first Run, and shows how far along it is.
+- Python runs in the reader's browser with Pyodide 314.0.8. The first Run downloads Python, and shows how far along the download is.
 - The code and its saved output are ordinary HTML, so they're there without JavaScript. With `hide-output`, a block starts with only its code.
 - Blocks can use Pyodide's packages, packages from PyPI that work in a browser, and wheels by address. A block says so when a package can't run there.
 - With the Astro integration or the remark plugin, a Markdown code block marked `python run` becomes a block.
 - `callie save` runs the blocks in an HTML or Markdown file and writes what they show into it. It can run in each build of your site. With `--check`, it fails if any output is out of date.
-- `callie import` turns a Jupyter notebook into Markdown or an HTML page, with its outputs saved. It doesn't run the notebook, and takes out HTML that could run a script.
+- `callie import` turns a Jupyter notebook into Markdown or an HTML page, with its outputs saved. The import doesn't run the notebook, and takes out HTML that could run a script.
 - Matplotlib figures show with the author's description, in the block's own colors. An author can save a light and a dark version.
 - `display()` shows a value before the code ends, as it does in Jupyter.
 - `input()` and `getpass()` ask the reader in the output. In a browser that can't wait for an answer, the block says so.
