@@ -1,5 +1,6 @@
 // Packs Callie the way npm would publish it, installs that in an empty project,
-// and checks that a page made there runs code, both with and without a bundler.
+// and checks that a page made there runs code: with a bundler, without one, and
+// from the CDN address in the README.
 
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -26,6 +27,13 @@ const TYPES: Record<string, string> = {
 	".css": "text/css",
 	".html": "text/html",
 	".js": "text/javascript",
+};
+
+/** What jsDelivr sends with a file. */
+const CDN_HEADERS = {
+	"access-control-allow-origin": "*",
+	"cross-origin-resource-policy": "cross-origin",
+	"x-content-type-options": "nosniff",
 };
 
 const page = (script: string) => `<!DOCTYPE html>
@@ -132,6 +140,43 @@ try {
 				"45",
 			);
 		}
+
+		// The version isn't on the CDN yet, so the packed files answer for it.
+		const readme = await readFile(path.join(root, "README.md"), "utf8");
+		const address = readme.match(/https:\/\/cdn[^"]*callie\.js/)?.[0] ?? "";
+		const folder = address.replace("dist/callie.js", "");
+		const tab = await browser.newPage();
+		const loaded: string[] = [];
+		await tab.route(`${folder}**`, async (route) => {
+			const name = route.request().url().replace(folder, "");
+			loaded.push(name);
+			await route.fulfill({
+				body: await readFile(
+					path.join(project, "node_modules/@codesue/callie", name),
+				),
+				contentType: `${TYPES[path.extname(name)]}; charset=utf-8`,
+				headers: CDN_HEADERS,
+			});
+		});
+		await tab.route("**/cdn.html", (route) =>
+			route.fulfill({ body: page(address), contentType: "text/html" }),
+		);
+		await tab.goto(`http://localhost:${port}/cdn.html`);
+		// The first change loads the editor.
+		await tab.locator("callie-py .input").fill("sum(range(11))");
+		await tab.locator("callie-py .cm-content").waitFor({ timeout: 10_000 });
+		await tab.getByRole("button", { name: "Run" }).click();
+		await tab.locator("callie-py .value").waitFor({ timeout: 30_000 });
+		check(
+			"Output on a page that uses the CDN",
+			await tab.locator("callie-py .output").innerText(),
+			"55",
+		);
+		check("Loaded from the CDN", loaded.sort(), [
+			"dist/callie-editor.js",
+			"dist/callie-pyodide.js",
+			"dist/callie.js",
+		]);
 	} finally {
 		await browser.close();
 		server.close();
