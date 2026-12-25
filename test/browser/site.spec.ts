@@ -260,22 +260,26 @@ test("everything on the page is big enough to tap", async ({
 	});
 	const page = await context.newPage();
 	await page.goto(PAGE);
-	const targets = page.locator(
-		".controls label, callie-py button:visible, callie-py .code:visible",
-	);
-	expect(await targets.count()).toBeGreaterThan(20);
-	for (const target of await targets.all()) {
-		const [what, width, height] = await target.evaluate((element) => {
-			// A choice is its label, plus the radio button that can reach past it.
-			const parts = [element, ...element.querySelectorAll("input[type=radio]")];
-			const boxes = parts.map((part) => part.getBoundingClientRect());
-			return [
-				element.outerHTML,
-				Math.max(...boxes.map((box) => box.width)),
-				Math.max(...boxes.map((box) => box.height)),
-			] as const;
-		});
-		expect(Math.min(width, height), what).toBeGreaterThanOrEqual(44);
-	}
+	// The demo hides the example that isn't picked, and then nothing else moves.
+	await expect(page.locator("#example-figure")).toBeHidden();
+	const targets = await page
+		.locator(
+			".controls label, callie-py button:visible, callie-py .code:visible",
+		)
+		.evaluateAll((elements) =>
+			elements.map((element) => {
+				// A choice is its label, plus the radio button that can reach past it.
+				const boxes = [
+					element,
+					...element.querySelectorAll("input[type=radio]"),
+				].map((part) => part.getBoundingClientRect());
+				const width = Math.max(...boxes.map((box) => box.width));
+				const height = Math.max(...boxes.map((box) => box.height));
+				return { what: element.outerHTML, size: Math.min(width, height) };
+			}),
+		);
+	expect(targets.length).toBeGreaterThan(20);
+	for (const { what, size } of targets)
+		expect(size, what).toBeGreaterThanOrEqual(44);
 	await context.close();
 });
