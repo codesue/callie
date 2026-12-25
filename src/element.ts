@@ -186,8 +186,9 @@ export class CalliePy extends Base {
 		try {
 			await navigator.clipboard.writeText(this.code);
 		} catch {
-			this.#selectAll();
-			if (!document.execCommand("copy")) {
+			// The page isn't secure, or the browser said no. Try the older way.
+			if (!this.#copyFromField()) {
+				this.#selectAll();
 				this.#say("Press Ctrl+C or Command+C to copy");
 				this.#speak(
 					"The code is selected. Press Control C or Command C to copy.",
@@ -204,6 +205,22 @@ export class CalliePy extends Base {
 	}
 
 	#copied: ReturnType<typeof setTimeout> | undefined;
+
+	/** Copies from a field nobody sees, so the reader's place in the code stays put. */
+	#copyFromField(): boolean {
+		const focused = this.shadowRoot?.activeElement as HTMLElement | null;
+		const field = document.createElement("textarea");
+		field.readOnly = true;
+		field.value = this.code;
+		field.style.cssText = "position: fixed; inset: 0 auto auto 0; opacity: 0";
+		this.shadowRoot?.append(field);
+		field.focus({ preventScroll: true });
+		field.select();
+		const copied = document.execCommand("copy");
+		field.remove();
+		focused?.focus({ preventScroll: true });
+		return copied;
+	}
 
 	// ---------- Setting up ----------
 

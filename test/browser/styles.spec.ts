@@ -648,6 +648,40 @@ test("copies the code as it is now", async ({ page, browserName }) => {
 	);
 });
 
+test("copies when the browser refuses its clipboard", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	const long = `x = "${"moon ".repeat(20)}"`;
+	await open(page, `${block(long)}<textarea id="paste"></textarea>`, {
+		head: `<script>Object.defineProperty(navigator, "clipboard", { value: undefined })</script>`,
+	});
+	const { host, copy, status } = parts(page);
+	const place = () =>
+		host.evaluate((element) => {
+			const root = element.shadowRoot;
+			const input = root?.querySelector<HTMLTextAreaElement>(".input");
+			return {
+				scrolled: root?.querySelector(".code")?.scrollLeft,
+				selected: (input?.selectionEnd ?? 0) - (input?.selectionStart ?? 0),
+				fields: root?.querySelectorAll("textarea").length,
+			};
+		});
+	const before = await place();
+	await copy.click();
+	await expect(host.locator(".copy")).toHaveText("Copied");
+	await expect(copy).toBeFocused();
+	expect(await place()).toEqual(before);
+	await page.locator("#paste").focus();
+	await page.keyboard.press("ControlOrMeta+v");
+	await expect(page.locator("#paste")).toHaveValue(long);
+	// When that's refused too, the code is left selected for the reader to copy.
+	await page.evaluate(() => {
+		document.execCommand = () => false;
+	});
+	await copy.click();
+	await expect(status).toHaveText("Press Ctrl+C or Command+C to copy");
+	expect((await place()).selected).toBe(long.length);
+});
+
 test("typing with an input method keeps every character", async ({
 	page,
 	browserName,
