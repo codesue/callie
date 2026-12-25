@@ -14,7 +14,7 @@ callie-py {
 
 `light-dark()` takes one color for light pages and one for dark. The default colors work that way too, so a block follows the page's `color-scheme`. To fix one block's theme, add `theme="light"` or `theme="dark"`.
 
-You can set these on `callie-py`, or on any element around it.
+You can set Callie's properties on `callie-py`, or on any element around it.
 
 Callie reads only names that start with `--callie-`. Names such as `--accent` mean different things in different design systems, so it leaves them alone.
 
@@ -32,7 +32,7 @@ Callie reads only names that start with `--callie-`. Names such as `--accent` me
 | `--callie-focus` | Focus outlines | The accent |
 | `--callie-selection` | Selected code | The soft accent at 40% |
 
-These color one place each, and fall back to the ones above:
+These properties color one place each, and fall back to the ones above:
 
 | Property | What it colors |
 | --- | --- |
@@ -102,18 +102,18 @@ callie-py::part(run) {
 | `status`, `progress` | The message on the line, and the download that fills it |
 | `ask`, `confirm`, `cancel` | The question before code goes to a server, and its buttons |
 | `output`, `saved` | The output, and the output your page came with, before anyone presses Run |
-| `output-text`, `stdout`, `stderr`, `value`, `traceback`, `error` | Kinds of text in it. `error` is the line that names the error. |
+| `output-text`, `stdout`, `stderr`, `value`, `traceback`, `error` | Kinds of text in the output. `error` is the line that names the error. |
 | `question`, `prompt`, `answer`, `enter` | What `input()` asks, the field for the answer, and its button |
 | `figure`, `rich` | Figures, and the frame around rich HTML |
 | `note`, `problem` | Sentences from Callie, and the ones that say why code couldn't run |
 
 ## Start from nothing
 
-A block with `bare` has no colors, corners, or tint. What's left is what it needs to work: the code field, a few plain buttons, and a download bar. They use the page's own font and ink. Style it with `::part()`. To color the code, use the `--callie-color-*` properties.
+A block with `bare` has no colors, corners, or tint. What's left is what it needs to work: the code field, a few plain buttons, and a download bar. The controls use the page's own font and ink. Style them with `::part()`. To color the code, use the `--callie-color-*` properties.
 
 ## Looks to copy
 
-Each of these is a whole look, and the demo on the [project page](https://codesue.github.io/callie/) shows them all:
+Each of these files is a whole look, and the demo on the [project page](https://codesue.github.io/callie/) shows both:
 
 - [`docs.css`](../site/looks/docs.css) is a dark panel with a blue Run line, for a docs site. It has 13 lines.
 - [`bare.css`](../site/looks/bare.css) starts from a `bare` block, and adds a line above it, a line below it, and some space. It has 10 lines.
@@ -122,7 +122,7 @@ Check your colors in light and dark. Small text needs a contrast ratio of 4.5 to
 
 ## Match a Bartleby page
 
-The default values are Bartleby's, so a block already fits in on a Bartleby page. To follow a page's own accent and theme, even when they change, add this after `bartleby.css`:
+The default values are Bartleby's, so a block already fits in on a Bartleby page. To follow a page's own accent and theme, even when they change, add Callie's `bartleby.css` after the page's:
 
 ```html
 <link rel="stylesheet" href="bartleby.css">

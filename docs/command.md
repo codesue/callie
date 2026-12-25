@@ -4,7 +4,7 @@ Run the blocks in a file and save what they show, or turn a Jupyter notebook int
 
 ## Get the command
 
-[Install Callie](../README.md#install-with-npm) in your project's folder. The command comes with it, and needs Node 22 or later. To check that it works, ask for its help:
+[Install Callie](../README.md#install-with-npm) in your project's folder. The `callie` command comes with Callie, and needs Node 22 or later. To check that the command works, ask for help:
 
 ```sh
 npx @codesue/callie --help
@@ -19,7 +19,7 @@ npx playwright install chromium
 
 ## Save output
 
-Name the files that have your blocks. They can be HTML or Markdown:
+Name the HTML or Markdown files that have your blocks:
 
 ```sh
 npx @codesue/callie save moons.md
@@ -35,7 +35,7 @@ Describe each figure in its `alt` text, for readers who can't see it. The comman
 
 ### Match your page
 
-If your site is always light, always dark, or has its own colors, name the page your blocks are on. Then figures match it:
+If your site is always light, always dark, or has its own colors, name the page your blocks are on. Then figures match that page:
 
 ```sh
 npx @codesue/callie save moons.md --page http://localhost:4321/moons/
@@ -51,7 +51,7 @@ To put new figures in another folder, create it, then add `--figures`:
 npx @codesue/callie save src/pages/moons.md --figures public/images
 ```
 
-Astro sites need that, because Astro only publishes a saved figure from `public/`. A figure in `public/` or `static/` gets an address that starts after that folder, such as `/images/moons-figure-1.png`. If your site needs another address or name, change it in your file. The command keeps using it.
+Astro sites need that, because Astro only publishes a saved figure from `public/`. A figure in `public/` or `static/` gets an address that starts after that folder, such as `/images/moons-figure-1.png`. If your site needs another address or name, change it in your file. The command keeps the one you wrote.
 
 ### Save output when you build
 
@@ -77,10 +77,10 @@ npx @codesue/callie save --check posts/*.md
 
 With `--check`, the command changes nothing, and exits with 1 if any output is out of date. For each block that changed, you see where it is and the first line that differs.
 
-### What it leaves alone
+### What `callie save` leaves alone
 
 - A block with an error, or one that runs for over two minutes. The command prints why and exits with 1.
-- A block that asks something with `input()`, because nobody is there to answer. That also exits with 1.
+- A block that asks something with `input()`, because nobody is there to answer. The command exits with 1 for that too.
 - A block that runs on a server. Your code isn't sent there.
 - A `<callie-py>` in the middle of a paragraph, which can't hold saved output. Put the tag on lines of its own.
 - A block with `hide-output`, which starts with only its code.
@@ -94,7 +94,7 @@ With `--check`, the command changes nothing, and exits with 1 if any output is o
 
 ### Before you save someone else's file
 
-`callie save` runs the file's code, so read it first. The code runs in a browser, where it can use the internet. It can also read the files in your site's folder, except hidden ones such as `.env`. The command writes only inside the folder you're in, the file's own folder, and the ones you name.
+`callie save` runs the file's code, so read the code first. It runs in a browser, where it can use the internet. It can also read the files in your site's folder, except hidden ones such as `.env`. The command writes only inside the folder you're in, the file's own folder, and the ones you name.
 
 ## Start from a notebook
 
@@ -110,15 +110,15 @@ The Markdown is for a site with [Callie's plugin](markdown.md#set-up-your-site).
 - For a site without the plugin, add `--tags` to get `<callie-py>` tags in the Markdown.
 - For Astro, create `public/images`, then add `--figures public/images`, so Astro publishes the figures.
 
-The command lists the packages that your code imports. It doesn't guess: if a module doesn't come with Pyodide, it tells you, so you can add the right name to `packages`.
+The command lists the packages that your code imports. The command doesn't guess: if a module doesn't come with Pyodide, it tells you, so you can add the right name to `packages`.
 
 Some things only make sense in Jupyter:
 
-- Lines that set it up, such as `%matplotlib inline`, are left out.
+- Lines that set up Jupyter, such as `%matplotlib inline`, are left out.
 - `%pip install` turns into `packages`.
 - Code that only Jupyter can run, such as `!ls`, becomes an ordinary code block.
 - HTML and SVG that can run a script are cleaned or left out, and the command says so.
 
-Formulas stay as they were in Markdown, so your site needs to support math. An HTML page has them built in.
+Formulas stay as they were in Markdown, so your site needs to support math. An HTML page shows formulas on its own.
 
-Then run `callie save` on the new file. It finds the blocks that don't run in a browser, such as one that opens a file on your computer. [Data files](runtimes.md#data-files) says what to do about that one. It also draws the figures in your page's colors.
+Then run `callie save` on the new file. It draws the figures in your page's colors, and finds the blocks that don't run in a browser. One that opens a file on your computer, for example, has to [load the file from your site](runtimes.md#data-files) instead.

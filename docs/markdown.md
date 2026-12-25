@@ -19,7 +19,7 @@ export default defineConfig({
 });
 ```
 
-That covers Markdown and MDX. It also loads Callie, but only on pages that have a block. Before Callie loads, and without JavaScript, readers see the code in Astro's own colors.
+The integration covers Markdown and MDX. It also loads Callie, but only on pages that have a block. Before Callie loads, and without JavaScript, readers see the code in Astro's own colors.
 
 In an `.astro` file, write `<callie-py is:raw>`, so Astro leaves the braces in your Python alone.
 
@@ -58,7 +58,7 @@ np.sqrt(16.689)
 </callie-py>
 ````
 
-Your site has to allow HTML in Markdown. Some leave it out unless you change a setting.
+Your site has to allow HTML in Markdown. Some sites leave HTML out until you change a setting.
 
 ## Mark a code block
 
@@ -70,7 +70,7 @@ With a plugin, write `run` after `python`:
 ```
 ````
 
-On the page, that block has Run under it. Other code blocks stay as they are.
+On the page, the block has Run under it. Other code blocks stay as they are.
 
 [Attributes](../README.md#attributes) go after `run`. If a value has spaces, put it in quotes:
 
@@ -82,7 +82,7 @@ import numpy as np
 
 If you misspell an attribute, the build stops and says where.
 
-## Add its output
+## Add the output
 
 Readers can see what a block shows before they press Run. You don't have to write that by hand. [`callie save`](command.md#save-output) runs your blocks and adds the output under each one, along with any figures:
 
@@ -96,6 +96,6 @@ Readers can see what a block shows before they press Run. You don't have to writ
 ```
 ````
 
-To run them every time you build your site, [put the command in your build script](command.md#save-output-when-you-build).
+To run your blocks every time you build your site, [put the command in your build script](command.md#save-output-when-you-build).
 
 To start with only the code, so readers can guess first, write `python run hide-output`.

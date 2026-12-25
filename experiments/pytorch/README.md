@@ -48,7 +48,7 @@ GitHub doesn't let other sites read its downloads, so a page can't use the wheel
 
 I trained a small linear regression in the browser and in regular PyTorch 2.16.0. The losses, weight, and bias match to five decimal places.
 
-These also ran without an error: an LSTM, a transformer layer, `torch.linalg.solve`, `torch.func.vmap`, TorchScript, 16-bit floats, and saving and loading a model. I didn't check their numbers.
+I also ran some code without checking its numbers, and none of it raised an error: an LSTM, a transformer layer, `torch.linalg.solve`, `torch.func.vmap`, TorchScript, 16-bit floats, and saving and loading a model.
 
 ## Where it stops
 
@@ -68,7 +68,7 @@ PyTorch is also much slower here. I ran [`timing.py`](timing.py) both ways on th
 | One training step of a small network, with a batch of 64 | 0.18 ms | 2.9 ms | 16 |
 | A convolution over eight 64 × 64 images | 0.83 ms | 7.3 ms | 9 |
 
-These are the middle of three runs. The build leaves out MKL and the other math libraries that regular PyTorch uses on a processor.
+Each time is the middle of three runs. The build leaves out MKL and the other math libraries that regular PyTorch uses on a processor.
 
 ## When it will break
 
@@ -95,7 +95,7 @@ The same steps work on Pyodide 314.0.8. Somebody has to rebuild the wheel for ea
 
 Look for [a release](https://github.com/mmtftr/pyodide-pytorch/releases) made for the Pyodide that Callie uses. Change the wheel's name in `index.html`, and its name, address, and checksum in `get-wheel.ts`.
 
-Then compare it with regular PyTorch. The test needs the packages in `test/requirements.txt`, and `CALLIE_PYTHON` set to the Python that has them, if that isn't your `python3`:
+Then compare the new build with regular PyTorch. The test needs the packages in `test/requirements.txt`, and `CALLIE_PYTHON` set to the Python that has them, if that isn't your `python3`:
 
 ```sh
 npx playwright test --config experiments/pytorch

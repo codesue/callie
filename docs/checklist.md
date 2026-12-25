@@ -28,5 +28,5 @@ The tests can't use a real phone, Safari, or a screen reader. Check these by han
 Turn it on with Command+F5, then move with Control+Option and the arrow keys.
 
 - [ ] A block says its name, then "Copy", the code, and "Run".
-- [ ] Press Run. It says that the code is running, then reads the output, once.
+- [ ] Press Run. VoiceOver says that the code is running, then reads the output, once.
 - [ ] A figure reads its description.

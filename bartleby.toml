@@ -2,7 +2,7 @@
 
 name = "Callie"
 tagline = "Runnable Python code blocks for any web page."
-summary = "The best way to understand code is to change it and see what happens. With Callie, you can do that on the page you're reading. Press Run, change a number, and run it again."
+summary = "The best way to understand code is to change it and see what happens. With Callie, you can do that on the page you're reading. Press Run, change a number, and press Run again."
 author = "Suzen Fylke"
 author_website = "https://suzenfylke.com"
 initial = "C"

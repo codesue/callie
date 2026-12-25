@@ -2,11 +2,11 @@
 
 The best way to understand code is to change it and see what happens. Most pages make that hard. We copy the example, set up Python somewhere else, and lose our place.
 
-With Callie, we stay on the page. Press Run, change a number, and run it again. Add it to your blog or docs with one tag. There's nothing to install and no server to set up.
+With Callie, we stay on the page. Press Run, change a number, and press Run again. Add Callie to your blog or docs with one tag. There's nothing to install and no server to set up.
 
 ## Try it
 
-Run the code, then change a number and run it again. The first time, your browser downloads Python, which is 6 MB. You can also pick a look, an accent, and a theme.
+Run the code, then try numbers of your own. The first time, your browser downloads Python, which is 6 MB. You can also pick a look, an accent, and a theme.
 
 <!-- npm run site replaces these lines with the files in scripts/widgets/. -->
 
@@ -48,12 +48,12 @@ Ganymede 4.04</samp></pre>
 
 ## Notebooks
 
-Already have it in Jupyter? The `callie` command turns a notebook into a post, and keeps its output up to date.
+Already have a Jupyter notebook? The `callie` command turns your notebook into a post, and keeps the output up to date.
 
 <ul class="guides commands">
 <li><code>callie import</code><span>Turns a notebook into Markdown or a web page, with its output saved under the code.</span></li>
-<li><code>callie save</code><span>Runs your blocks and saves what they show. It can run each time you build your site.</span></li>
-<li><code>callie save --check</code><span>Changes nothing, and fails if a saved output is out of date. Your tests can run it.</span></li>
+<li><code>callie save</code><span>Runs your blocks and saves their output, by hand or in every build.</span></li>
+<li><code>callie save --check</code><span>Changes nothing, and fails if a saved output is out of date. Good for your tests.</span></li>
 </ul>
 
 ## Install

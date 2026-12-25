@@ -4,11 +4,11 @@ Runnable Python code blocks for any web page.
 
 The best way to understand code is to change it and see what happens. Most pages make that hard. We copy the example, set up Python somewhere else, and lose our place.
 
-With Callie, we stay on the page. Press Run, change a number, and run it again. You can try it on the [project page](https://codesue.github.io/callie/).
+With Callie, we stay on the page. Press Run, change a number, and press Run again. You can try Callie on the [project page](https://codesue.github.io/callie/).
 
 ![A loop over Jupiter's moons, with a copy icon in its corner, a plum line that says Run under it, and its output](docs/images/block.png)
 
-- The code runs in your reader's browser, so there's nothing to install and no server to set up. For code that a browser can't run, there's Jupyter and Binder. A block asks before it sends any code to them.
+- The code runs in your reader's browser, so there's nothing to install and no server to set up. For code that a browser can't run, there's Jupyter and Binder. A block asks before it sends any code to a server.
 - Callie's script is 14 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
 - The code and its saved output are ordinary HTML, so they're there without JavaScript.
 
@@ -131,7 +131,7 @@ Readers see saved output before they run anything, and without JavaScript. One c
 npx @codesue/callie save index.html
 ```
 
-It needs a browser to run them in, so [get the command](docs/command.md#get-the-command) first. It can also [run each time you build your site](docs/command.md#save-output-when-you-build), or turn [a Jupyter notebook](docs/command.md#start-from-a-notebook) into a post.
+`callie save` needs a browser of its own, so [set up the command](docs/command.md#get-the-command) first. Then you can also [save output when you build your site](docs/command.md#save-output-when-you-build), or [start from a Jupyter notebook](docs/command.md#start-from-a-notebook).
 
 You can write saved output yourself, too. Text goes in a `<pre>`:
 
@@ -162,7 +162,7 @@ Each block starts fresh every time it runs. To share variables between blocks, g
 <callie-py session="moons">365 / days</callie-py>
 ```
 
-A button above the first runs them all in order, and stops at the first error.
+A button above the first block runs all of them in order, and stops at the first error.
 
 ### Attributes
 
@@ -190,7 +190,7 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 - [Theming](docs/theming.md): change a color or two, or start from scratch.
 - [Runtimes](docs/runtimes.md): add packages, load data, or run the code on a Jupyter or Binder server.
 - [Moving from io-repl](docs/moving-from-io-repl.md): what to rename, if you used Callie's predecessor.
-- [Decisions](docs/decisions.md): why it works the way it does.
+- [Decisions](docs/decisions.md): why Callie works the way it does.
 
 ## Limits
 
