@@ -58,6 +58,7 @@ async function play(page: Page) {
 	);
 	await expect(field).toHaveCount(0);
 	// Another Enter presses nothing, and Tab goes on from the output.
+	await expect(output).toHaveCSS("outline-style", "none");
 	await page.keyboard.press("Enter");
 	await expect(host).toHaveJSProperty("state", "idle");
 	await page.keyboard.press("Tab");

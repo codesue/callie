@@ -315,16 +315,30 @@ export class OutputView {
 		const answer = await promise;
 
 		// The keyboard stays here, so another Enter can't press Stop or Run.
-		if (form.matches(":focus-within")) {
-			this.element.tabIndex = -1;
-			this.element.focus({ preventScroll: true });
-		}
+		if (form.matches(":focus-within")) this.#rest();
 		form.remove();
 		this.#question = null;
 		print(`${last}${secret ? "" : (answer ?? "")}\n`);
 		this.#write();
 		this.#news = "";
 		return answer;
+	}
+
+	/** Holds the keyboard until the next question, or until the reader moves on. */
+	#rest(): void {
+		const { element } = this;
+		element.classList.add("resting");
+		// With -1 here, Tab gets lost in some browsers.
+		element.tabIndex = 0;
+		element.focus({ preventScroll: true });
+		element.addEventListener(
+			"blur",
+			() => {
+				element.classList.remove("resting");
+				this.#letScroll();
+			},
+			{ once: true },
+		);
 	}
 
 	/** What has been shown since the last question, shortened, for screen readers. */
@@ -351,11 +365,17 @@ export class OutputView {
 			this.#pending = false;
 			if (follow && element.querySelector(".printed, .question"))
 				element.scrollTop = element.scrollHeight;
-			const { scrollHeight, clientHeight, scrollWidth, clientWidth } = element;
-			if (scrollHeight > clientHeight + 1 || scrollWidth > clientWidth + 1)
-				element.tabIndex = 0;
-			else if (element.matches(":focus")) element.tabIndex = -1;
-			else element.removeAttribute("tabindex");
+			this.#letScroll();
 		});
+	}
+
+	/** A keyboard can reach the panel only if there's something to scroll. */
+	#letScroll(): void {
+		const { element } = this;
+		const { scrollHeight, clientHeight, scrollWidth, clientWidth } = element;
+		if (scrollHeight > clientHeight + 1 || scrollWidth > clientWidth + 1)
+			element.tabIndex = 0;
+		else if (!element.classList.contains("resting"))
+			element.removeAttribute("tabindex");
 	}
 }

@@ -145,8 +145,8 @@ button,
 	min-inline-size: 0;
 }
 
-/* It takes the keyboard after an answer, so the next Tab goes on from here. */
-.output[tabindex="-1"] {
+/* It holds the keyboard after an answer. An outline would flash between questions. */
+.output.resting:focus {
 	outline: none;
 }
 
