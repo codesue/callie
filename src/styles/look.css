@@ -386,7 +386,32 @@ button:hover {
 	outline-offset: -2px;
 }
 
-.output pre {
+.output > .question {
+	gap: 0 calc(var(--_space) * 0.5);
+	margin-block-start: 0;
+}
+
+/* A line to write on, right after the question. */
+.answer {
+	padding: 0 0 1px;
+	color: var(--callie-output-ink, var(--_ink));
+	border: 0;
+	border-block-end: 1px solid var(--_muted);
+}
+
+.answer:focus-visible {
+	padding: 0;
+	outline: none;
+	border-block-end: 2px solid var(--callie-focus, var(--_accent));
+}
+
+/* Tall enough to tap, without pushing the lines of text apart. */
+.enter {
+	--_tall: var(--callie-control-size, var(--bartleby-control-size));
+	margin-block: calc((1lh - var(--_tall)) / 2);
+}
+
+.output :is(pre, .prompt, .answer) {
 	font-family: var(--callie-font-code, var(--bartleby-font-mono));
 	font-size: var(
 		--callie-text-output,

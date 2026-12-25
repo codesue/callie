@@ -95,7 +95,7 @@ callie-py::part(run) {
 | --- | --- |
 | `block` | The whole panel |
 | `run-all` | The line on top of a session's first block that runs them all |
-| `about` | The line above the code that says what it shares and where it runs |
+| `about`, `session`, `place` | The lines above the code: what it shares, and where it runs |
 | `code`, `source`, `input` | The code's box, the colored code in it, and the field on top of that |
 | `toolbar`, `button` | The line under the code, and every button |
 | `run`, `stop`, `reset`, `copy` | One button. Run becomes Stop while code runs, and Reset shows up when there's something to put back. |
@@ -103,6 +103,7 @@ callie-py::part(run) {
 | `ask`, `confirm`, `cancel` | The question before code goes to a server, and its buttons |
 | `output`, `output-label` | The output, and the words "Saved output" |
 | `output-text`, `stdout`, `stderr`, `value`, `traceback`, `error` | Kinds of text in it. `error` is the line that names the error. |
+| `question`, `prompt`, `answer`, `enter` | What `input()` asks, the field for the answer, and its button |
 | `figure`, `rich` | Figures, and the frame around rich HTML |
 | `note`, `problem` | Sentences from Callie, and the ones that say why code couldn't run |
 

@@ -5,29 +5,41 @@ import type { PyodideAPI } from "pyodide";
 import { packageName } from "../packages.ts";
 import { PYODIDE_FILES } from "../pyodide.generated.ts";
 import runnerSource from "../python/runner.py";
+import { waitForAnswer } from "./answer.ts";
 import { interruptBuffer } from "./interrupt.ts";
 import type { RunEvent, RunRequest } from "./types.ts";
 
 export type ToWorker =
-	| { type: "start"; url: string; interrupt?: Int32Array | undefined }
-	| { type: "run"; id: number; request: RunRequest };
+	| {
+			type: "start";
+			url: string;
+			interrupt?: Int32Array | undefined;
+			memory?: SharedArrayBuffer | undefined;
+	  }
+	| { type: "run"; id: number; request: RunRequest }
+	/** What the reader typed. Undefined means they pressed Stop. */
+	| { type: "answer"; text: string | undefined };
 
 export type FromWorker =
 	| { type: "ready" }
 	| { type: "loading"; label: string; loaded: number; total: number }
 	| { type: "broken"; detail: string; id?: number }
 	| { type: "event"; id: number; event: RunEvent }
+	| { type: "ask"; id: number; prompt: string; secret: boolean }
 	| { type: "done"; id: number; failed: boolean };
 
+type Start = (
+	code: string,
+	filename: string,
+	session: string | undefined,
+	rich: boolean,
+	ink: string,
+	paper: string,
+) => PromiseLike<unknown> | undefined;
+
 interface Runner {
-	start(
-		code: string,
-		filename: string,
-		session: string | undefined,
-		rich: boolean,
-		ink: string,
-		paper: string,
-	): PromiseLike<unknown> | undefined;
+	/** Called this way, Python can wait for JavaScript, in browsers that can do that. */
+	start: Start & { callPromising: Start };
 }
 
 /** The parts of the worker's global scope this file uses. */
@@ -41,6 +53,8 @@ let pyodide: PyodideAPI | undefined;
 let runner: Runner | undefined;
 let current = -1;
 let failed = false;
+/** Where answers arrive on pages that can share memory with this worker. */
+let memory: SharedArrayBuffer | undefined;
 
 // ---------- Downloads ----------
 
@@ -130,6 +144,39 @@ scope.fetch = async (input, init) => {
 
 // ---------- Starting Python ----------
 
+/** Whether Python can wait for a promise, which browsers call JSPI. */
+const canWait = "Suspending" in WebAssembly;
+
+/** Connects input() to the page. With shared memory, `ask` returns the answer itself. */
+const ASK = `
+def reader(ask, shared, can_wait):
+    import sys
+    from pyodide.ffi import can_run_sync, run_sync
+
+    def answer(prompt, secret):
+        if shared:
+            return ask(prompt, secret)
+        if not can_wait:
+            raise NotImplementedError(
+                "input() can't ask questions in this browser. "
+                "Try a newer one, or set the value in the code."
+            )
+        if not can_run_sync():
+            raise RuntimeError("input() can't ask questions from a callback.")
+        # Other code runs during the wait, and breakpoint() would step into it.
+        watch, tool = sys.monitoring, sys.monitoring.DEBUGGER_ID
+        events = watch.get_tool(tool) and watch.get_events(tool)
+        if events:
+            watch.set_events(tool, 0)
+        try:
+            return run_sync(ask(prompt, secret))
+        finally:
+            if events:
+                watch.set_events(tool, events)
+
+    return answer
+`;
+
 async function start(url: string, interrupt?: Int32Array): Promise<void> {
 	beginLoading("Downloading Python");
 	// Known sizes give a total from the first moment, and each response corrects its own.
@@ -167,12 +214,37 @@ async function start(url: string, interrupt?: Int32Array): Promise<void> {
 		globals: namespace,
 		filename: "callie_runner.py",
 	});
-	runner = namespace.get("Runner")((json: string) => send(JSON.parse(json)));
+	pyodide.runPython(ASK, { globals: namespace });
+	const answer = namespace.get("reader")(ask, memory !== undefined, canWait);
+	const emit = (json: string) => send(JSON.parse(json));
+	runner = namespace.get("Runner")(emit, undefined, answer);
 	scope.postMessage({ type: "ready" });
 }
 
+let onAnswer: ((text: string | undefined) => void) | undefined;
+let asked: Promise<unknown> = Promise.resolve();
+
+/** Asks the reader a question. The answer comes at once if memory is shared. */
+function ask(prompt: string, secret: boolean) {
+	const id = current;
+	const post = () => scope.postMessage({ type: "ask", id, prompt, secret });
+	if (memory) {
+		post();
+		return waitForAnswer(memory);
+	}
+	// Two tasks can both ask, so each question waits for the one before it.
+	const answer = asked.then(() => {
+		post();
+		return new Promise<string | undefined>((resolve) => {
+			onAnswer = resolve;
+		});
+	});
+	asked = answer;
+	return answer;
+}
+
 function send(event: RunEvent): void {
-	if (event.kind === "error" || event.kind === "unavailable") failed = true;
+	if (/^(error|unavailable|cant-ask)$/.test(event.kind)) failed = true;
 	if (current >= 0) scope.postMessage({ type: "event", id: current, event });
 }
 
@@ -279,14 +351,11 @@ async function run(id: number, request: RunRequest): Promise<void> {
 	} else {
 		send({ kind: "running" });
 		try {
-			await runner.start(
-				request.code,
-				request.filename,
-				request.session,
-				request.rich,
-				request.ink,
-				request.paper,
-			);
+			const { code, filename, session, rich, ink, paper } = request;
+			const how = [code, filename, session, rich, ink, paper] as const;
+			await (canWait && !memory
+				? runner.start.callPromising(...how)
+				: runner.start(...how));
 		} catch (error) {
 			// The runner reports Python errors itself, so this is Pyodide crashing.
 			scope.postMessage({ type: "broken", detail: String(error), id });
@@ -302,6 +371,11 @@ scope.onmessage = ({ data }) => {
 		run(data.id, data.request);
 		return;
 	}
+	if (data.type === "answer") {
+		onAnswer?.(data.text);
+		return;
+	}
+	memory = data.memory;
 	const failed = new Promise<never>((_, reject) => {
 		onFailedDownload = reject;
 	});

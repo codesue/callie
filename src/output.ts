@@ -2,6 +2,7 @@
 // HTML, so print("<b>hi</b>") shows exactly that.
 
 import { colorsOf, contrast, isDark } from "./colors.ts";
+import { LONGEST_ANSWER } from "./runtimes/answer.ts";
 import type { RunEvent } from "./runtimes/types.ts";
 import { overwrite, withoutColors, writeText } from "./text.ts";
 
@@ -34,6 +35,7 @@ export class OutputView {
 	readonly element = make("div", "output", "output");
 	readonly #label = make("p", "output-label", "output-label");
 	#spoken = "";
+	#news = "";
 	/** Printed text that arrived since the last frame. */
 	#waiting = "";
 	#waitingStream: "stdout" | "stderr" = "stdout";
@@ -45,6 +47,8 @@ export class OutputView {
 	/** Figures with a clear background, and the colors they were drawn in. */
 	readonly #drawn = new Map<HTMLImageElement, ReturnType<typeof colorsOf>>();
 	#sources: HTMLSourceElement[] = [];
+	/** What input() is asking. It stays last. */
+	#question: HTMLFormElement | null = null;
 
 	constructor() {
 		this.element.hidden = true;
@@ -68,7 +72,7 @@ export class OutputView {
 		this.element.hidden = true;
 		this.element.setAttribute("aria-label", "Output");
 		this.#stream = undefined;
-		this.#spoken = this.#waiting = "";
+		this.#spoken = this.#news = this.#waiting = "";
 		this.#drawn.clear();
 		this.#sources = [];
 	}
@@ -155,12 +159,14 @@ export class OutputView {
 			span.className = stream;
 			span.setAttribute("part", stream);
 			span.append(this.#done, this.#tail);
-			const last = this.element.lastElementChild;
+			const last = this.#question
+				? this.#question.previousElementSibling
+				: this.element.lastElementChild;
 			if (last?.classList.contains("printed")) last.append(span);
 			else {
 				const pre = make("pre", "text printed", "output-text");
 				pre.append(span);
-				this.element.append(pre);
+				this.element.insertBefore(pre, this.#question);
 			}
 		}
 		const { finished, line } = writeText(this.#line, text);
@@ -255,11 +261,80 @@ export class OutputView {
 		this.#write();
 		// Anything printed after this starts a new piece of text.
 		this.#stream = undefined;
-		this.element.append(element);
+		this.element.insertBefore(element, this.#question);
 		this.#settle();
 	}
 
+	/**
+	 * Shows what input() asks, and a field for the answer. Then both turn into
+	 * text, as they would in a terminal. Undefined means the reader pressed Stop.
+	 * `focus` says whether the field takes the keyboard.
+	 */
+	async ask(
+		prompt: string,
+		secret: boolean,
+		signal: AbortSignal,
+		focus: boolean,
+	): Promise<string | undefined> {
+		// Only the last line goes beside the field.
+		const start = prompt.lastIndexOf("\n") + 1;
+		const last = prompt.slice(start);
+		const print = (text: string) =>
+			this.text({ kind: "text", stream: "stdout", text });
+		if (start > 0) print(prompt.slice(0, start));
+		this.#write();
+
+		const form = make("form", "question", "question");
+		const field = make("input", "answer", "answer");
+		field.type = secret ? "password" : "text";
+		field.autocomplete = "off";
+		field.autocapitalize = "off";
+		field.spellcheck = false;
+		field.maxLength = LONGEST_ANSWER;
+		const enter = make("button", "enter", "button enter", "Enter");
+		form.append(make("span", "prompt", "prompt", last), field, enter);
+		// A prompt can be as short as ">", so the line above it may say more.
+		const before = this.element.lastElementChild?.textContent ?? "";
+		const lines = `${before}\n${last}`;
+		field.setAttribute(
+			"aria-label",
+			lines.split("\n").findLast((line) => /[\p{L}\p{N}]/u.test(line)) ??
+				"Answer",
+		);
+		this.#question = form;
+		this.element.append(form);
+		this.#settle();
+		if (focus) field.focus();
+
+		const { promise, resolve } = Promise.withResolvers<string | undefined>();
+		form.addEventListener("submit", (event) => {
+			event.preventDefault();
+			resolve(field.value);
+		});
+		signal.addEventListener("abort", () => resolve(undefined), { once: true });
+		const answer = await promise;
+
+		// The keyboard stays here, so another Enter can't press Stop or Run.
+		if (form.matches(":focus-within")) {
+			this.element.tabIndex = -1;
+			this.element.focus({ preventScroll: true });
+		}
+		form.remove();
+		this.#question = null;
+		print(`${last}${secret ? "" : (answer ?? "")}\n`);
+		this.#write();
+		this.#news = "";
+		return answer;
+	}
+
+	/** What has been shown since the last question, shortened, for screen readers. */
+	get news(): string {
+		this.#write();
+		return this.#news;
+	}
+
 	#speak(text: string): void {
+		this.#news = `${this.#news}${withoutColors(text)}\n`.slice(-300);
 		if (this.#spoken.length < 300)
 			this.#spoken = `${this.#spoken}${withoutColors(text)}\n`.slice(0, 300);
 	}
@@ -274,11 +349,12 @@ export class OutputView {
 			element.scrollHeight - element.scrollTop - element.clientHeight < 40;
 		requestAnimationFrame(() => {
 			this.#pending = false;
-			if (follow && element.querySelector(".printed"))
+			if (follow && element.querySelector(".printed, .question"))
 				element.scrollTop = element.scrollHeight;
 			const { scrollHeight, clientHeight, scrollWidth, clientWidth } = element;
 			if (scrollHeight > clientHeight + 1 || scrollWidth > clientWidth + 1)
 				element.tabIndex = 0;
+			else if (element.matches(":focus")) element.tabIndex = -1;
 			else element.removeAttribute("tabindex");
 		});
 	}

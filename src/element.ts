@@ -500,6 +500,7 @@ export class CalliePy extends Base {
 					signal,
 					onEvent: (event) => this.#onEvent(event),
 					askToken: (host, again) => this.#askToken(host, again, signal),
+					askInput: (prompt, secret) => this.#askInput(prompt, secret, signal),
 				},
 			);
 			this.#finish(this.#result);
@@ -531,10 +532,7 @@ export class CalliePy extends Base {
 				this.#figures = 0;
 				this.#output.clear();
 				this.#setState("running");
-				this.#runningSoon = setTimeout(
-					() => this.#say("Running"),
-					RUNNING_AFTER,
-				);
+				this.#sayRunningSoon();
 				break;
 			case "text":
 				this.#output.text(event);
@@ -568,10 +566,20 @@ export class CalliePy extends Base {
 					this.#output.note(`${by} interrupted this run before it finished.`);
 				}
 				break;
+			case "cant-ask":
+				// The author's output shows what would have come next.
+				if (this.#saved().length > 0) this.#showSaved();
+				this.#problem(event.message);
+				break;
 			case "unavailable":
 				this.#problem(event.message);
 				break;
 		}
+	}
+
+	#sayRunningSoon(): void {
+		clearTimeout(this.#runningSoon);
+		this.#runningSoon = setTimeout(() => this.#say("Running"), RUNNING_AFTER);
 	}
 
 	#onLoading({ label, loaded, total }: RunEvent & { kind: "loading" }): void {
@@ -737,6 +745,35 @@ export class CalliePy extends Base {
 			signal,
 			"Token",
 		);
+	}
+
+	/** Asks what input() asks, in the output. */
+	async #askInput(
+		prompt: string,
+		secret: boolean,
+		signal: AbortSignal,
+	): Promise<string | undefined> {
+		if (signal.aborted) return undefined;
+		const place = this.#place();
+		const waiting =
+			place && place.kind !== "pyodide"
+				? `Waiting for your answer, which goes to ${place.host}`
+				: "Waiting for your answer";
+		this.#say(waiting);
+		// The reader may be typing somewhere else by now.
+		const focused = document.activeElement;
+		const focus =
+			!focused ||
+			focused === document.body ||
+			focused === this ||
+			(focused instanceof CalliePy && focused.#stopAll !== undefined);
+		const { news } = this.#output;
+		const answer = this.#output.ask(prompt, secret, signal, focus);
+		// A field that takes the keyboard says its own question.
+		this.#speak([news, focus ? "" : prompt, waiting].join("\n"));
+		await answer;
+		this.#sayRunningSoon();
+		return answer;
 	}
 
 	/** Shows a question under the controls. Undefined means no. */

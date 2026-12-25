@@ -50,6 +50,15 @@ Suzen was away for these.
 - **It stops at the first block that doesn't finish, and says which one.** That block may be off the screen, so the line says "Stopped at block 2". Scrolling to it would move the reader's place.
 - **It keeps variables from earlier runs.** The other way is to restart Python first, as "Restart and run all" does in a notebook. That takes a few seconds, and clears every other session on the page.
 
+### Questions from input()
+
+- **Python waits through JSPI, which needs no headers.** JSPI lets WebAssembly wait for a promise. Suzen agreed to it, knowing that older browsers, such as Safari 26, show a sentence instead. The other ways are the two headers, which GitHub Pages can't send, and a service worker that adds them, which would take over every request on the author's site.
+- **On isolated pages, shared memory carries the answer, even where JSPI works.** That page already runs Python the older way, and Stop depends on it.
+- **The question looks like a line in a terminal.** I compared three versions: this one, a boxed field with a tinted button, and a field on a line of its own. This one takes the least room, and the answer stays where it was typed.
+- **The field takes the keyboard, unless the reader is in another field on the page.** After the answer, focus goes to the output. If it went back to Run, a second Enter would run the code again.
+- **A browser that can't ask shows the saved output again.** The other way is an error with a traceback, but the reader's code isn't wrong. The run ends there, even in code that catches exceptions.
+- **An answer is 10,000 characters at most.** Shared memory has a fixed size, so the field stops there in every browser.
+
 ### Figures
 
 - **Figures are drawn in the block's ink, on a clear background.** Callie changes Matplotlib's settings before the code runs, so the code can still change them. The other way is to invert the picture afterward, which would change the data's colors too.

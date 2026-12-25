@@ -112,7 +112,7 @@ async function tryPages(browser: Browser, processor: string): Promise<void> {
 		);
 		for (const name of ["First", "Second"]) {
 			const block = page.getByRole("group", { name, exact: true });
-			await block.getByRole("button", { name: "Run" }).click();
+			await block.getByRole("button", { name: "Run", exact: true }).click();
 			await block.getByRole("button", { name: "Reset" }).waitFor();
 			await block.locator(".printed, .value").waitFor({ timeout: 60_000 });
 		}

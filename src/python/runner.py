@@ -3,7 +3,10 @@
 The same file runs inside Pyodide and inside a Jupyter kernel, so a block
 behaves the same way in both. The host passes `emit`, a function that takes
 one JSON string for each event. It can also pass `streams`, files by the names
-"stdout" and "stderr", if it has a better way to send text.
+"stdout" and "stderr", if it has a better way to send text. If Python has no
+input() of its own there, the host passes `ask`. That takes a prompt and whether
+the answer is a secret, and returns the answer, or None after Stop. It raises
+NotImplementedError if there's no way to ask.
 """
 
 import ast
@@ -11,6 +14,7 @@ import asyncio
 import base64
 import builtins
 import contextvars
+import getpass
 import importlib.abc
 import importlib.util
 import inspect
@@ -161,9 +165,10 @@ class _Stream(io.TextIOBase):
 
 
 class Runner:
-    def __init__(self, emit, streams=None):
+    def __init__(self, emit, streams=None, ask=None):
         self._emit = emit
         self._streams = streams or {}
+        self._ask = ask
         self._sessions = {}
         self._sources = {}
         self._files = set()
@@ -291,12 +296,15 @@ class Runner:
             sys.stderr,
             sys.modules.get("__main__"),
             builtins.input,
+            getpass.getpass,
             asyncio.run,
         )
         sys.stdout = _Stream(self, "stdout")
         sys.stderr = _Stream(self, "stderr")
         sys.modules["__main__"] = module
-        builtins.input = _no_input
+        if self._ask:
+            builtins.input = self._input
+            getpass.getpass = self._getpass
         asyncio.run = _explain_run(asyncio.run)
         self._current = module
         _module.set(module)
@@ -311,11 +319,31 @@ class Runner:
             if module not in self._sessions.values():
                 _cancel_tasks(module)
             _module.set(None)
-            sys.stdout, sys.stderr, main, builtins.input, asyncio.run = before
+            sys.stdout, sys.stderr, main, *others = before
+            builtins.input, getpass.getpass, asyncio.run = others
             if main is not None:
                 sys.modules["__main__"] = main
 
         return undo
+
+    def _input(self, prompt="", /):
+        return self._answer(prompt)
+
+    def _getpass(self, prompt="Password: ", stream=None, **options):
+        return self._answer(prompt, secret=True)
+
+    def _answer(self, prompt, secret=False):
+        # A task from an earlier run has no block to ask in.
+        if _module.get() not in (None, self._current):
+            raise RuntimeError("input() only works until its block finishes.")
+        self.flush_text()
+        try:
+            answer = self._ask(str(prompt), secret)
+        except NotImplementedError as error:
+            raise _CantAsk(str(error)) from None
+        if answer is None:
+            raise KeyboardInterrupt
+        return answer
 
     # Coloring figures.
 
@@ -496,6 +524,9 @@ class Runner:
         ):
             self.send("interrupted")
             return
+        if isinstance(error, _CantAsk):
+            self.send("cant-ask", message=str(error))
+            return
         missing = None
         if isinstance(error, ModuleNotFoundError) and error.name:
             # Pyodide adds install instructions meant for its own console.
@@ -535,6 +566,10 @@ class Runner:
                 setattr(details, name, None)
         for inner in details.exceptions or ():
             self._trim(inner)
+
+
+class _CantAsk(BaseException):
+    """Ends a run, because code that asks for an answer rarely goes on without one."""
 
 
 class _AwaitRuns(ast.NodeTransformer):
@@ -614,9 +649,3 @@ def _is_plot_handle(value):
         items = itertools.islice(getattr(value, "flat", value), 20)
         return any(_is_plot_handle(item) for item in items)
     return type(value).__module__.startswith("matplotlib.")
-
-
-def _no_input(prompt=""):
-    raise RuntimeError(
-        "input() can't ask questions here. Set the value in the code instead."
-    )

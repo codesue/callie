@@ -9,7 +9,7 @@ You can try a demo on the [project page](https://codesue.github.io/callie/).
 ![A loop over Jupiter's moons, with a copy icon in its corner, a teal line that says Run under it, and its saved output](docs/images/block.png)
 
 - The code runs in the reader's browser, so they have nothing to install and you have no server to set up. If you'd rather use one, a block can run on Jupyter or Binder, and it asks before any code leaves the browser.
-- Callie's script is 12 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
+- Callie's script is 13 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
 - Blocks are ordinary HTML first, so a post still reads well without JavaScript.
 
 ## Install
@@ -169,7 +169,8 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 - Code in the browser can't open sockets, start threads or subprocesses, or use a package that has no WebAssembly build. When a package won't install for that reason, the block says so.
 - On most sites, Stop restarts Python, so every block loses its variables. The [runtimes guide](docs/runtimes.md#stopping-code) says how to keep them.
 - PyTorch in the browser is an experiment with an unofficial build. For anything serious, use a server.
-- `input()` doesn't work. `asyncio.run()` works outside of functions, but not inside them, where the block says to use `await`.
+- `input()` needs a recent browser, or some setup. The [runtimes guide](docs/runtimes.md#questions-from-input) has the versions.
+- `asyncio.run()` works outside of functions, but not inside them, where the block says to use `await`.
 
 ## Contributing
 

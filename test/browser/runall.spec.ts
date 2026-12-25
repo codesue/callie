@@ -122,7 +122,7 @@ for (const [look, [attribute, css]] of Object.entries(LOOKS))
 			block("x = 1", `${SESSION} ${attribute}`) +
 				block("x / 0", `${SESSION} ${attribute}`),
 			{
-				head: `<style>:root { color-scheme: light dark; } ${css}</style>`,
+				head: `<style>:root { color-scheme: light dark; background: Canvas; } ${css}</style>`,
 			},
 		);
 		const all = parts(page).host.locator(".all");

@@ -156,10 +156,22 @@ async function runInPage({
 			block.stop();
 		}, longest);
 	};
+	// Nobody is here to answer input().
+	let asks = false;
+	const listen = setInterval(() => {
+		if (!block.shadowRoot?.querySelector("[part~=question]")) return;
+		asks = true;
+		block.stop();
+	}, 100);
 	block.addEventListener("callie-state", watch);
 	await block.run();
 	block.removeEventListener("callie-state", watch);
+	clearInterval(listen);
 	clearTimeout(timer);
+	if (asks)
+		return answer(
+			"it asks a question with input(). Write its output by hand, with data-keep on it.",
+		);
 	if (late)
 		return answer(`it was still running after ${longest / 1000} seconds.`);
 

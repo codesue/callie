@@ -178,14 +178,19 @@ random.random()
 \`\`\`output keep
 0.5
 \`\`\`
+
+\`\`\`python run ${PYODIDE}
+input("Moon? ")
+\`\`\`
 `;
 	await site.write("a.md", source);
 	const { code, said } = await site.callie("save", "a.md");
 	expect(said).toBe(`a.md:1: not saved: ZeroDivisionError: division by zero
 a.md:9: skipped, because it runs on localhost:9. Save its output by hand.
 a.md:13: kept as you wrote it
+a.md:22: not saved: it asks a question with input(). Write its output by hand, with data-keep on it.
 
-3 blocks: 2 skipped, 1 with a problem.`);
+4 blocks: 2 skipped, 2 with a problem.`);
 	expect(code).toBe(1);
 	expect(await site.read("a.md")).toBe(source);
 });

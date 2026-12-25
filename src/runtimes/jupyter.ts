@@ -15,6 +15,7 @@ import type {
 } from "./types.ts";
 
 type OnEvent = (event: RunEvent) => void;
+type AskInput = RunHost["askInput"];
 type ServerPlace = Exclude<Place, { kind: "pyodide" }>;
 
 /** How long an interrupted run gets to finish before the kernel is restarted. */
@@ -44,7 +45,7 @@ def _callie_setup(source):
 
 interface Message {
 	channel: string;
-	header: { msg_type: string };
+	header: { msg_type: string; msg_id: string };
 	parent_header: { msg_id?: string };
 	content: {
 		execution_state?: string;
@@ -54,6 +55,8 @@ interface Message {
 		status?: string;
 		evalue?: string;
 		user_expressions?: Record<string, { data?: Record<string, string> }>;
+		prompt?: string;
+		password?: boolean;
 	};
 }
 
@@ -105,7 +108,12 @@ class Kernel {
 	 * Runs code in the kernel. Resolves with whether `ask` was true afterward,
 	 * and rejects if the kernel stops first.
 	 */
-	execute(code: string, onEvent: OnEvent, ask = "False"): Promise<boolean> {
+	execute(
+		code: string,
+		onEvent: OnEvent,
+		ask = "False",
+		askInput?: AskInput,
+	): Promise<boolean> {
 		const id = crypto.randomUUID();
 		const { promise, resolve, reject } = Promise.withResolvers<boolean>();
 		let answer: boolean | undefined;
@@ -114,7 +122,16 @@ class Kernel {
 			onLost: () => reject(new Error("The kernel stopped.")),
 			onMessage: ({ header, content }) => {
 				const { data = {} } = content;
-				if (header.msg_type === "display_data" && data[MIME])
+				const secret = content.password ?? false;
+				// Jupyter's getpass() leaves out the prompt that Python's has.
+				const prompt = content.prompt || (secret ? "Password: " : "");
+				if (header.msg_type === "input_request")
+					askInput?.(prompt, secret).then((value) => {
+						// After Stop, the interrupt ends the wait.
+						if (value !== undefined && this.open)
+							this.#send("stdin", "input_reply", { value }, header);
+					});
+				else if (header.msg_type === "display_data" && data[MIME])
 					onEvent(JSON.parse(data[MIME]));
 				// What the code prints, and text from subprocesses.
 				else if (header.msg_type === "stream" && content.text)
@@ -140,33 +157,43 @@ class Kernel {
 				}
 			},
 		});
-		const header = {
-			msg_id: id,
-			msg_type: "execute_request",
-			username: "",
-			session: this.#session,
-			date: new Date().toISOString(),
-			version: "5.3",
-		};
 		const content = {
 			code,
 			silent: false,
 			store_history: false,
 			user_expressions: { ask },
-			allow_stdin: false,
+			allow_stdin: askInput !== undefined,
 			stop_on_error: false,
+		};
+		this.#send("shell", "execute_request", content, {}, id);
+		return promise;
+	}
+
+	#send(
+		channel: string,
+		type: string,
+		content: object,
+		parent: object,
+		id: string = crypto.randomUUID(),
+	): void {
+		const header = {
+			msg_id: id,
+			msg_type: type,
+			username: "",
+			session: this.#session,
+			date: new Date().toISOString(),
+			version: "5.3",
 		};
 		this.#socket.send(
 			JSON.stringify({
-				channel: "shell",
+				channel,
 				header,
-				parent_header: {},
+				parent_header: parent,
 				metadata: {},
 				content,
 				buffers: [],
 			}),
 		);
-		return promise;
 	}
 }
 
@@ -228,7 +255,7 @@ export class JupyterRuntime implements Runtime {
 		const { id } = kernel;
 		// Jupyter doesn't close the connection when it shuts a kernel down.
 		const check = setInterval(() => this.#checkOn(id), CHECK_EVERY);
-		const running = this.#execute(kernel, request, onEvent);
+		const running = this.#execute(kernel, request, onEvent, host.askInput);
 		const finished = running.catch(() => {
 			if (signal.aborted) return;
 			this.#lose();
@@ -247,6 +274,7 @@ export class JupyterRuntime implements Runtime {
 		kernel: Kernel,
 		{ code, filename, session, rich, ink, paper }: RunRequest,
 		onEvent: OnEvent,
+		askInput: AskInput,
 	): Promise<void> {
 		const args = [
 			quote(code),
@@ -261,8 +289,10 @@ export class JupyterRuntime implements Runtime {
 			`_callie_pending = _callie.start(${args.join(", ")})`,
 			onEvent,
 			"_callie_pending is not None",
+			askInput,
 		);
-		if (waiting) await kernel.execute("await _callie_pending", onEvent);
+		if (waiting)
+			await kernel.execute("await _callie_pending", onEvent, "False", askInput);
 	}
 
 	async #stop(id: string, finished: Promise<void>): Promise<RunResult> {

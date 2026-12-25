@@ -1,6 +1,7 @@
 // Runs Python in the browser: one Pyodide, in one worker, shared by every block.
 
 import workerSource from "worker:./pyodide-worker.ts";
+import { answerMemory, giveAnswer } from "./answer.ts";
 import type { FromWorker, ToWorker } from "./pyodide-worker.ts";
 import { aborted, Queue } from "./queue.ts";
 import type {
@@ -26,6 +27,8 @@ interface PythonWorker {
 	started: boolean;
 	/** Shared memory that interrupts running code. Only cross-origin isolated pages have it. */
 	interrupt: Int32Array | undefined;
+	/** Shared memory that input() reads answers from. Other pages send messages. */
+	memory: SharedArrayBuffer | undefined;
 }
 
 export class PyodideRuntime implements Runtime {
@@ -50,7 +53,7 @@ export class PyodideRuntime implements Runtime {
 		const { signal } = host;
 		const onEvent: OnEvent = (event) => host.onEvent(event);
 		const result = await this.#queue.run(
-			() => this.#runNow(request, onEvent, signal),
+			() => this.#runNow(request, onEvent, host),
 			signal,
 			() => onEvent({ kind: "queued" }),
 		);
@@ -60,7 +63,7 @@ export class PyodideRuntime implements Runtime {
 	async #runNow(
 		request: RunRequest,
 		onEvent: OnEvent,
-		signal: AbortSignal,
+		{ signal, askInput }: RunHost,
 	): Promise<RunResult> {
 		const python = this.#python ?? this.#start();
 		this.#onLoading = onEvent;
@@ -87,11 +90,21 @@ export class PyodideRuntime implements Runtime {
 		const id = this.#nextId++;
 		const hadState = this.#hasState;
 		let running = false;
+		/** Whether Python is waiting for an answer, or Stop was the answer. */
+		let asking = false;
 		const { promise: finished, resolve } = Promise.withResolvers<RunResult>();
 		this.#onMessage = (message) => {
 			if (message.type === "event" && message.id === id) {
 				if (message.event.kind === "running") running = this.#hasState = true;
 				onEvent(message.event);
+			}
+			if (message.type === "ask" && message.id === id) {
+				asking = true;
+				askInput(message.prompt, message.secret).then((text) => {
+					asking = text === undefined;
+					if (python.memory) giveAnswer(python.memory, text);
+					else post(python.worker, { type: "answer", text });
+				});
 			}
 			if (message.type === "done" && message.id === id)
 				resolve(message.failed ? "failed" : "done");
@@ -113,8 +126,10 @@ export class PyodideRuntime implements Runtime {
 		await Promise.race([finished, aborted(signal)]);
 		if (!signal.aborted) return finished;
 
-		if (python.interrupt && running) {
-			Atomics.store(python.interrupt, 0, SIGINT);
+		// Stop reaches input() as its answer, even where nothing else can interrupt.
+		if (running && (asking || python.interrupt)) {
+			if (python.interrupt && !asking)
+				Atomics.store(python.interrupt, 0, SIGINT);
 			const answered = await Promise.race([
 				finished.then(() => true),
 				new Promise<false>((done) =>
@@ -134,6 +149,7 @@ export class PyodideRuntime implements Runtime {
 		const interrupt = globalThis.crossOriginIsolated
 			? new Int32Array(new SharedArrayBuffer(4))
 			: undefined;
+		const memory = interrupt && answerMemory();
 		const { promise, resolve, reject } = Promise.withResolvers<void>();
 		// A restart in the background has nobody waiting for it yet.
 		promise.catch(() => {});
@@ -142,6 +158,7 @@ export class PyodideRuntime implements Runtime {
 			ready: promise,
 			started: false,
 			interrupt,
+			memory,
 		};
 		worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
 			if (data.type === "ready") {
@@ -162,7 +179,7 @@ export class PyodideRuntime implements Runtime {
 			if (python.started) this.#onMessage?.({ type: "broken", detail });
 			else reject(new Error(detail));
 		};
-		post(worker, { type: "start", url: this.#url, interrupt });
+		post(worker, { type: "start", url: this.#url, interrupt, memory });
 		this.#python = python;
 		return python;
 	}

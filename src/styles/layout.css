@@ -117,6 +117,7 @@ p {
  * unreadable. These take the text color around them.
  */
 button,
+.answer,
 .ask input {
 	padding: 0.25em 0.75em;
 	color: inherit;
@@ -124,6 +125,29 @@ button,
 	border: 1px solid;
 	border-radius: 0;
 	font: inherit;
+}
+
+/* What input() asks goes on from the text above it, and the answer goes beside it. */
+.question {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.5rem;
+}
+
+.prompt {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.answer {
+	flex: 1 1 12ch;
+	min-inline-size: 0;
+}
+
+/* It takes the keyboard after an answer, so the next Tab goes on from here. */
+.output[tabindex="-1"] {
+	outline: none;
 }
 
 .all {
@@ -232,7 +256,8 @@ button,
 
 @media (pointer: coarse) {
 	/* iOS zooms in on fields with text smaller than this. */
-	.code {
+	.code,
+	.answer {
 		font-size: max(1em, 16px);
 	}
 }
@@ -268,7 +293,8 @@ button,
 	.all,
 	.copy,
 	.toolbar,
-	.ask {
+	.ask,
+	.question {
 		display: none !important;
 	}
 

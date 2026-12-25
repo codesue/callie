@@ -56,6 +56,8 @@ export type RunEvent =
 			/** Whether that module is part of Python. */
 			standard: boolean;
 	  }
+	/** The code asked for input(), and this browser has no way to wait for an answer. */
+	| { kind: "cant-ask"; message: string }
 	/** Something interrupted the code. It's worth saying unless the reader did. */
 	| { kind: "interrupted" }
 	/** Python, a package, or the server isn't available. The code didn't run. */
@@ -73,6 +75,8 @@ export interface RunHost {
 	 * Undefined if they'd rather not.
 	 */
 	askToken(host: string, again: boolean): Promise<string | undefined>;
+	/** Asks what input() asks. Undefined if the reader stops the run instead. */
+	askInput(prompt: string, secret: boolean): Promise<string | undefined>;
 }
 
 export interface Runtime {

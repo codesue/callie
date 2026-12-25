@@ -114,6 +114,7 @@ It prints where each block is and the first line that differs.
 
 - A block with an error, or one that runs for over two minutes. The command prints why and exits with 1.
 - A block that runs on a server. Your code isn't sent there.
+- A block that asks something with `input()`, because nobody is there to answer.
 - Output you want to keep as you wrote it, such as a random number or an error you're explaining. Add `data-keep` to it in HTML, or `keep` in Markdown:
 
 ````markdown

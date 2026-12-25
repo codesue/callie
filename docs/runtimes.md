@@ -87,6 +87,19 @@ Cross-Origin-Embedder-Policy: require-corp
 
 Some code can't be interrupted, such as a long `time.sleep`. Callie gives it 1.5 seconds, then restarts Python.
 
+### Questions from `input()`
+
+When code calls `input()` or `getpass.getpass()`, the question shows in the output with a field beside it. Stop works there too, and variables stay.
+
+Python has to wait for the answer, and browsers have two ways to let it:
+
+- Chrome and Edge 137, Firefox 153, Safari 27, and later versions can do it on any page.
+- Older browsers can do it on pages that send the two headers above.
+
+Anywhere else, the block says that `input()` can't ask questions in that browser, and keeps the saved output below. Write that output by hand, because `callie save` can't answer questions.
+
+On a server, `input()` works in every browser. The answer goes to the server, and the block says so while it asks.
+
 ### Content security policy
 
 With your own copy of Pyodide, this is enough:

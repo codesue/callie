@@ -17,6 +17,7 @@ The first version of Callie, the successor to io-repl.
 - Matplotlib figures show with the author's description, in the block's own colors. An author can save a light and a dark version.
 - Tracebacks show only the reader's own code.
 - Blocks with the same `session` share variables, and say so. The first one has a button that runs them all in order.
+- `input()` and `getpass()` ask the reader in the output. In a browser that can't wait for an answer, the block says so.
 - `jupyter-url` and `binder` run a block on a Jupyter or Binder server. The block says where, and asks before it sends any code.
 - PyTorch works in the browser as an experiment, with an unofficial build.
 - Every color, font, size, and radius is a property, `bare` leaves out the default look, and `bartleby.css` follows a Bartleby page's accent and theme.

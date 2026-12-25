@@ -301,6 +301,42 @@ test("shows text while code is busy on the server", async ({ page }) => {
 	await expect(status).toHaveText("Stopped");
 });
 
+test("input() asks on a server, and says where the answer goes", async ({
+	page,
+}) => {
+	await open(
+		page,
+		block(
+			"import getpass\nmoon = input('Moon? ')\nsecret = getpass.getpass()\nprint(moon, len(secret))",
+			`session="s" ${onServer}`,
+		) +
+			block("moon = input('Another? ')", `session="s" ${onServer}`) +
+			block("moon", `session="s" ${onServer}`),
+	);
+	const [first, second, last] = [0, 1, 2].map((i) => parts(page, i));
+	if (!first || !second || !last) throw new Error("Missing blocks");
+	await first.run.click();
+	await agree(page);
+	const field = first.host.locator(".answer");
+	await expect(field).toBeFocused();
+	await expect(first.status).toHaveText(
+		"Waiting for your answer, which goes to localhost:8890",
+	);
+	await page.keyboard.type("Io");
+	await page.keyboard.press("Enter");
+	await expect(field).toHaveAttribute("type", "password");
+	await page.keyboard.type("hunter2");
+	await page.keyboard.press("Enter");
+	await expect(first.output).toHaveText("Moon? Io\nPassword: \nIo 7");
+
+	await second.run.click();
+	await expect(second.host.locator(".answer")).toBeFocused();
+	await second.stop.click();
+	await expect(second.status).toHaveText("Stopped");
+	await last.run.click();
+	await expect(last.output).toHaveText("'Io'");
+});
+
 test("starts a server through Binder", async ({ page }) => {
 	await open(page, block("6 * 7", onBinder("codesue/callie"), SAVED));
 	const { run, host, output, status } = parts(page);
