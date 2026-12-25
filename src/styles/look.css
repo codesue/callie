@@ -145,6 +145,14 @@ button:hover {
 	color: var(--_accent);
 }
 
+@media (pointer: coarse) {
+	/* layout.css says why. This look sets a size of its own, so it asks again. */
+	.code,
+	.copy {
+		font-size: max(var(--callie-text-code, var(--bartleby-text-code)), 16px);
+	}
+}
+
 .about:not([hidden]) + .copy {
 	--_above: calc(var(--_space) * 0.5);
 }

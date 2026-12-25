@@ -409,6 +409,21 @@ test("Copy never hides code for good", async ({ page }) => {
 		.toBeGreaterThanOrEqual(0);
 });
 
+test("touch screens get code big enough that an iPhone won't zoom in", async ({
+	browser,
+	browserName,
+}) => {
+	test.skip(browserName === "firefox", "Firefox can't act as a phone.");
+	const context = await browser.newContext({ hasTouch: true, isMobile: true });
+	const page = await context.newPage();
+	await open(page, block("x = 1") + block("x = 1", "bare"));
+	for (const index of [0, 1])
+		expect(
+			parseFloat(await computed(page, ".input", "font-size", index)),
+		).toBeGreaterThanOrEqual(16);
+	await context.close();
+});
+
 for (const [name, attributes, beside] of [
 	["code", "", ".source .token-keyword"],
 	["title", 'session="moons"', ".about"],
