@@ -1,41 +1,60 @@
 # Callie
 
-Trying a Python example usually means leaving the page, setting up Python, and pasting the code in. With Callie, readers press Run.
+The best way to understand code is to change it and see what happens. Most pages make that hard. We copy the example, set up Python somewhere else, and lose our place.
 
-They can change the code and run it again, right on your page. It runs in their browser, so they have nothing to install and you have no server to set up.
-
-<figure>
-<callie-py label="Orbits">
-
-```python
-# Days each moon takes to circle Jupiter
-moons = {
-    "Io": 1.769,
-    "Europa": 3.551,
-    "Ganymede": 7.155,
-    "Callisto": 16.689,
-}
-
-for name, days in moons.items():
-    print(f"{name:<9}{days / moons['Io']:.2f}")
-```
-
-<pre slot="output"><samp>Io       1.00
-Europa   2.01
-Ganymede 4.04
-Callisto 9.43</samp></pre>
-
-</callie-py>
-<figcaption>Python is a 6 MB download, and it waits until you press Run.</figcaption>
-</figure>
+With Callie, we stay on the page. Press Run, change a number, and run it again. Add it to your blog or docs with one tag. There's nothing to install and no server to set up.
 
 ## Try it
 
-Change a number and press Run. Then pick a look, an accent, and a theme.
+Run the code, then change a number and run it again. The first time, your browser downloads Python, which is 6 MB. You can also pick a look, an accent, and a theme.
 
-<!-- npm run site replaces this line with scripts/widgets/demo.html. -->
+<!-- npm run site replaces these lines with the files in scripts/widgets/. -->
 
 <div class="wide" data-widget="demo"></div>
+
+## Markdown
+
+Write your post in Markdown, as you already do. With Callie's plugin for Astro or remark, a Python code block marked `run` gets a Run button.
+
+<div class="wide" data-widget="markdown"></div>
+
+## Steps
+
+Break a long example into steps. Blocks with the same `session` share their variables, and one button runs them in order.
+
+<callie-py session="orbits" label="Days for one orbit">
+
+```python
+io = 1.769
+europa = 3.551
+ganymede = 7.155
+```
+
+</callie-py>
+
+Do the moons keep time with each other? Compare them with Io to find out:
+
+<callie-py session="orbits" label="How the orbits compare">
+
+```python
+print(f"Europa   {europa / io:.2f}")
+print(f"Ganymede {ganymede / io:.2f}")
+```
+
+<pre slot="output"><samp>Europa   2.01
+Ganymede 4.04</samp></pre>
+
+</callie-py>
+
+## Notebooks
+
+Already have it in Jupyter? The `callie` command turns a notebook into a post, and keeps its output up to date.
+
+<ul class="guides commands">
+<li><code>callie import</code><span>Turns a notebook into Markdown or a web page, with its output saved under the code.</span></li>
+<li><code>callie save</code><span>Runs your blocks and saves what they show, so you see it before you press Run.</span></li>
+<li><code>callie save --check</code><span>Changes nothing, and fails if a saved output is out of date. Your tests can run it.</span></li>
+</ul>
 
 ## Install
 
@@ -43,6 +62,7 @@ Callie isn't on npm yet. For now, build it from [the repo](https://github.com/co
 
 <ul class="guides">
 <li><a href="https://github.com/codesue/callie#usage">Usage</a><span>Write a block, save its output, or share variables between blocks.</span></li>
+<li><a href="https://github.com/codesue/callie/blob/main/docs/writing.md">Writing</a><span>Use Markdown, start from a notebook, or keep output up to date.</span></li>
 <li><a href="https://github.com/codesue/callie/blob/main/docs/theming.md">Theming</a><span>Change a color or two, or start from scratch.</span></li>
 <li><a href="https://github.com/codesue/callie/blob/main/docs/runtimes.md">Runtimes</a><span>Add packages, or run the code on a Jupyter or Binder server.</span></li>
 </ul>

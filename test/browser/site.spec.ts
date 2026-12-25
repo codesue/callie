@@ -2,10 +2,23 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import type { CalliePy } from "../../src/element.ts";
+import type { Node } from "../../src/plugins/blocks.ts";
+import callieRemark from "../../src/plugins/remark.ts";
 import { expect, open, test } from "./helpers.ts";
 
 const PAGE = "http://localhost:4173/";
+
+/** What Galileo's notes print. The demo starts without it, so Run has something to show. */
+const MOONS = `             IO    CG
+            E O I    G C
+          EI  O   G       C
+           G  O  E         C
+       G   I  O  E         C
+        G E   O I       C
+             GO     C
+              I C  G`;
 
 /** Runs a block, and waits until it's done. */
 async function run(page: Page, label: string) {
@@ -26,37 +39,75 @@ async function choose(page: Page, ...choices: [group: string, name: string][]) {
 			.check();
 }
 
-for (const [label, example] of [
-	["Orbits"],
-	["Galileo's notes", "text"],
-] as const) {
-	test(`the saved output of "${label}" is what it prints`, async ({ page }) => {
-		test.setTimeout(180_000);
-		await page.goto(PAGE);
-		if (example) await choose(page, ["Example", example]);
-		const saved = page.locator(`callie-py[label="${label}"] [slot=output]`);
-		const text = await saved.textContent();
-		const block = await run(page, label);
-		await expect(block.locator(".output-label")).toHaveCount(0);
-		// Spaces matter in Galileo's notes, so this compares every one but the last.
-		const printed = await block.locator(".output").innerText();
-		expect(printed.trimEnd()).toBe(text);
-	});
-}
+test("the demo starts without output, and Run shows the moons", async ({
+	page,
+}) => {
+	await page.goto(PAGE);
+	const output = page.locator("#example-text .output");
+	await expect(page.locator("#example-text .run")).toBeVisible();
+	await expect(output).toBeHidden();
+	await run(page, "Galileo's notes");
+	// Spaces matter here, so this compares every one but the last.
+	expect((await output.innerText()).trimEnd()).toBe(MOONS);
+});
 
-test("the figure on the page draws again, the same size", async ({ page }) => {
+test("the post's saved output is what it prints", async ({ page }) => {
+	await page.goto(PAGE);
+	const post = page.locator('callie-py[label="A year on Io"]');
+	const saved = await post.locator("[slot=output]").textContent();
+	await run(page, "A year on Io");
+	await expect(post.locator(".output")).toHaveAccessibleName("Output");
+	await expect(post.locator(".output")).toHaveText(`${saved}`);
+});
+
+test("the steps run in order, and show what's saved", async ({ page }) => {
+	await page.goto(PAGE);
+	const last = page.locator('callie-py[label="How the orbits compare"]');
+	const saved = await last.locator("[slot=output]").textContent();
+	await page.getByRole("button", { name: /^Run both/ }).click();
+	const output = last.locator(".output");
+	await expect(output).toHaveAccessibleName("Output");
+	await expect(output).toHaveText(`${saved}`);
+});
+
+test("the Markdown on the page makes the post beside it", async ({ page }) => {
+	await page.goto(PAGE);
+	const tree = fromMarkdown(
+		await page.locator(".file code").innerText(),
+	) as Node;
+	callieRemark()(tree, {
+		fail(message) {
+			throw new Error(message);
+		},
+	});
+	// The plugin hands saved output to remark as HTML elements.
+	const words = ({ value, children, data }: Node): string =>
+		value ??
+		((data as { hChildren?: Node[] })?.hChildren ?? children ?? [])
+			.map(words)
+			.join("\n");
+	const [heading, text, block] = (tree.children ?? []).map(words);
+	const post = page.locator(".post");
+	await expect(post.locator("h3")).toHaveText(`${heading}`);
+	await expect(post.locator("h3 + p")).toHaveText(`${text}`);
+	const shown = await post
+		.locator("callie-py")
+		.evaluate((element) => [...element.children].map((pre) => pre.textContent));
+	expect(shown.join("\n")).toBe(block);
+});
+
+test("the figure on the page fits, and has a description", async ({ page }) => {
 	await page.goto(PAGE);
 	await choose(page, ["Example", "figure"]);
-	const saved = page.getByAltText(/^Four waves over 20 nights/);
-	const before = await saved.boundingBox();
 	const block = await run(page, "What Galileo saw");
-	const figure = block.locator(".output img");
+	const figure = block.getByAltText(/^Four waves over 20 nights/);
 	await expect(figure).toBeVisible();
-	const after = await figure.boundingBox();
-	expect(Math.abs((after?.width ?? 0) - (before?.width ?? 0))).toBeLessThan(3);
-	expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(
-		12,
-	);
+	const [inside, around] = await Promise.all([
+		figure.boundingBox(),
+		block.locator(".output").boundingBox(),
+	]);
+	expect(inside?.width).toBeGreaterThan(500);
+	expect(inside?.width).toBeLessThanOrEqual(around?.width ?? 0);
 });
 
 test("the HTML the demo shows looks and runs the same", async ({ page }) => {
@@ -74,7 +125,7 @@ test("the HTML the demo shows looks and runs the same", async ({ page }) => {
 		});
 	for (const choices of [
 		[],
-		[["Accent", "Plum"]],
+		[["Accent", "Teal"]],
 		[
 			["Accent", "Coral"],
 			["Theme", "Night"],
@@ -98,9 +149,6 @@ test("the HTML the demo shows looks and runs the same", async ({ page }) => {
 		const written = await page.locator("#written").textContent();
 		expect(written).toContain(`${first}\n  …\n`);
 		const html = `${written}`.replace("  …", () => rest.join("\n"));
-		const saved = await page
-			.locator("#example-text [slot=output]")
-			.textContent();
 
 		// The same HTML, on a plain page. A bare block takes the page's font and ink.
 		await open(page, html.replace(/^<script.*\n/, ""), {
@@ -114,7 +162,7 @@ test("the HTML the demo shows looks and runs the same", async ({ page }) => {
 		const block = page.locator("callie-py");
 		await block.evaluate((element) => (element as CalliePy).run());
 		const printed = await block.locator(".output").innerText();
-		expect(printed.trimEnd()).toBe(saved);
+		expect(printed.trimEnd()).toBe(MOONS);
 	}
 });
 
@@ -157,12 +205,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 		await page.goto(PAGE);
 		await expect(
 			page.getByRole("button", { name: "Run", exact: true }),
-		).toHaveCount(2);
+		).toHaveCount(4);
 		// The moons would jump to the next line if there weren't room for them.
+		await run(page, "Galileo's notes");
 		const { rows, room } = await page
-			.locator("#example-text .output-label + *")
+			.locator("#example-text .output > *")
 			.evaluate((output) => ({
-				rows: output.textContent?.split("\n").length,
+				rows: output.textContent?.trimEnd().split("\n").length,
 				room:
 					output.clientHeight / parseFloat(getComputedStyle(output).lineHeight),
 			}));
@@ -191,7 +240,7 @@ test("the page reads well without JavaScript", async ({ browser }) => {
 	const context = await browser.newContext({ javaScriptEnabled: false });
 	const page = await context.newPage();
 	await page.goto(PAGE);
-	await expect(page.locator("callie-py")).toHaveCount(3);
+	await expect(page.locator("callie-py")).toHaveCount(5);
 	for (const block of await page.locator("callie-py").all())
 		await expect(block).toBeVisible();
 	await expect(page.locator(".controls")).toBeHidden();

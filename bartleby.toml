@@ -2,11 +2,11 @@
 
 name = "Callie"
 tagline = "Runnable Python code blocks for any web page."
-summary = "Trying a Python example usually means leaving the page, setting up Python, and pasting the code in. With Callie, readers press Run. They can change the code and run it again, right on your page."
+summary = "The best way to understand code is to change it and see what happens. With Callie, you can do that on the page you're reading. Press Run, change a number, and run it again."
 author = "Suzen Fylke"
 author_website = "https://suzenfylke.com"
 initial = "C"
-accent = "teal"
+accent = "plum"
 registries = [ "npm" ]
 version = "0.1.0-dev.0"
 repository = "https://github.com/codesue/callie"

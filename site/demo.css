@@ -158,6 +158,35 @@ figure > callie-py {
 	outline: 0;
 }
 
+/* On a touch screen, each choice is 44px tall and doesn't overlap the next. */
+@media (pointer: coarse) {
+	.tabs label,
+	.looks label,
+	.themes label {
+		align-content: center;
+		align-items: center;
+		min-block-size: 2.75rem;
+	}
+
+	.themes label {
+		min-inline-size: 2.75rem;
+	}
+
+	.accents label {
+		margin: 0.5rem 0.5rem 0.5rem 0;
+	}
+
+	.accents label + label {
+		margin-inline-start: 0.5rem;
+	}
+
+	.accents input {
+		inset: -0.5rem;
+		inline-size: calc(100% + 1rem);
+		block-size: calc(100% + 1rem);
+	}
+}
+
 /* ---------- The block, and what you'd write ---------- */
 
 .stage {
@@ -234,7 +263,57 @@ figure > callie-py {
 	}
 }
 
-/* ---------- Install ---------- */
+/* ---------- A Markdown file, and the post it makes ---------- */
+
+.pair {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+
+.pair section {
+	padding: var(--space-5);
+}
+
+.pair .file {
+	background: var(--surface);
+	border-inline-end: var(--border);
+}
+
+.file pre {
+	padding: 0;
+	font-size: 0.8125rem;
+	line-height: 1.65;
+	background: none;
+	border: 0;
+}
+
+/* The one word that makes a block runnable. */
+.file b {
+	padding: 0.1em 0.3em;
+	font-weight: inherit;
+	color: var(--ink);
+	background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+	border-radius: var(--radius-sm);
+}
+
+@media (max-width: 52rem) {
+	.pair {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pair .file {
+		border-inline-end: 0;
+		border-block-end: var(--border);
+	}
+}
+
+@media (max-width: 36rem) {
+	.pair section {
+		padding: var(--space-4);
+	}
+}
+
+/* ---------- Lists of commands and guides ---------- */
 
 .guides {
 	display: grid;
@@ -252,6 +331,24 @@ figure > callie-py {
 
 .guides span {
 	color: var(--ink-muted);
+}
+
+/* A command's name is longer than a guide's. */
+.commands li {
+	grid-template-columns: 12rem minmax(0, 1fr);
+}
+
+.commands code {
+	padding: 0;
+	background: none;
+	border: 0;
+}
+
+@media (max-width: 36rem) {
+	.commands li {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-1);
+	}
 }
 
 /* ---------- Without JavaScript ---------- */

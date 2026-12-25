@@ -1,8 +1,8 @@
-// Builds the project page into _site/ with Bartleby, then adds the demo and
-// Callie's own files.
+// Builds the project page into _site/ with Bartleby, then adds the figures in
+// scripts/widgets/ and Callie's own files.
 
 import { execFileSync } from "node:child_process";
-import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,17 +15,19 @@ execFileSync("npx", ["bartleby", "build", "site"], {
 	cwd: root,
 	stdio: "inherit",
 });
-// The demo isn't in site/index.md, because markdownlint reads its Python comments
+// They aren't in site/index.md, because markdownlint reads their Python comments
 // as headings.
 const page = path.join(site, "index.html");
-const demo = await readFile(
-	path.join(root, "scripts/widgets/demo.html"),
-	"utf8",
-);
-const marker = '<div class="wide" data-widget="demo"></div>';
-const [before, after] = (await readFile(page, "utf8")).split(marker);
-if (after === undefined) throw new Error(`site/index.md has no ${marker}`);
-await writeFile(page, before + demo.trimEnd() + after);
+let html = await readFile(page, "utf8");
+const widgets = path.join(root, "scripts/widgets");
+for (const name of await readdir(widgets)) {
+	const widget = await readFile(path.join(widgets, name), "utf8");
+	const marker = `<div class="wide" data-widget="${path.parse(name).name}"></div>`;
+	const [before, after] = html.split(marker);
+	if (after === undefined) throw new Error(`site/index.md has no ${marker}`);
+	html = before + widget.trimEnd() + after;
+}
+await writeFile(page, html);
 
 await cp(path.join(root, "dist"), path.join(site, "callie"), {
 	recursive: true,

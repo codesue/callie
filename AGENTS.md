@@ -29,7 +29,7 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 - `src/cli/` is the `callie` command. `source.ts` finds blocks in a file and writes their output, `browser.ts` runs them, and `save.ts` compares. `notebook.ts` reads notebooks, and `import.ts` writes them as blocks. It builds into `tools/`, which pages never load.
 - `src/plugins/` has the remark plugin and the Astro integration, which also build into `tools/`. `test/astro/` is a small site that tests them. `src/fence.ts` reads the words after `python run` for them and for the command.
 - `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.
-- `site/index.md` is the project page, which Bartleby builds, and `site/head.html` goes in its head. `scripts/widgets/demo.html` is the demo on it, `site/demo.js` runs that, and `site/looks/` holds the looks it offers. Tests run the page's blocks, compare them with their saved output, and check that the HTML the demo shows works.
+- `site/index.md` is the project page, which Bartleby builds, and `site/head.html` goes in its head. `scripts/widgets/` has the demo and the Markdown example on it, `site/demo.js` runs the demo, and `site/looks/` holds the looks it offers. Tests run the page's blocks, compare them with their saved output, and check that the HTML the demo shows works.
 - `binder/` is the Binder environment for this repo's examples.
 - `experiments/` holds things that work but don't ship, with a write-up of each. CI checks their types and formatting, and doesn't run their tests.
 - `src/*.generated.ts` files come from `scripts/generate.ts`. Don't edit them.

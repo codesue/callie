@@ -13,13 +13,13 @@ const SIZES = {
 	figure: "NumPy and Matplotlib add 13 MB.",
 };
 
-/** Bartleby's accents, as one line of CSS each. Teal is Callie's default. */
+/** Bartleby's accents, as one line of CSS each. Plum is Callie's default. */
 const ACCENTS = {
 	blue: "light-dark(#2e6ab0, #8fbceb)",
 	coral: "light-dark(#b9472a, #f4a28a)",
 	moss: "light-dark(#477330, #a8cf8f)",
-	teal: "",
-	plum: "light-dark(#844c9e, #cda6dd)",
+	teal: "light-dark(#1f7a6c, #86d1c3)",
+	plum: "",
 };
 
 /** The CSS files in looks/, which are also what you'd write. */

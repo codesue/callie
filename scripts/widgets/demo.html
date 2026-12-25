@@ -18,8 +18,8 @@
 <label data-accent="blue"><input type="radio" name="accent" value="blue" aria-label="Blue"></label>
 <label data-accent="coral"><input type="radio" name="accent" value="coral" aria-label="Coral"></label>
 <label data-accent="moss"><input type="radio" name="accent" value="moss" aria-label="Moss"></label>
-<label data-accent="teal"><input type="radio" name="accent" value="teal" aria-label="Teal" checked></label>
-<label data-accent="plum"><input type="radio" name="accent" value="plum" aria-label="Plum"></label>
+<label data-accent="teal"><input type="radio" name="accent" value="teal" aria-label="Teal"></label>
+<label data-accent="plum"><input type="radio" name="accent" value="plum" aria-label="Plum" checked></label>
 </fieldset>
 <fieldset class="themes">
 <legend>Theme</legend>
@@ -29,7 +29,7 @@
 </fieldset>
 </div>
 <div class="stage">
-<callie-py label="Galileo's notes" id="example-text">
+<callie-py label="Galileo's notes" id="example-text" hide-output>
 <pre><code>from math import sin, tau
 
 # Days for one orbit, and distance in Jupiter widths
@@ -44,16 +44,8 @@ for night in range(1, 9):
     for name, (days, far) in moons.items():
         sky[14 + round(far * sin(tau * night / days))] = name
     print("".join(sky).rstrip())</code></pre>
-<pre slot="output"><samp>             IO    CG
-            E O I    G C
-          EI  O   G       C
-           G  O  E         C
-       G   I  O  E         C
-        G E   O I       C
-             GO     C
-              I C  G</samp></pre>
 </callie-py>
-<callie-py label="What Galileo saw" id="example-figure" packages="numpy matplotlib">
+<callie-py label="What Galileo saw" id="example-figure" hide-output packages="numpy matplotlib" figure-alt="Four waves over 20 nights, one for each moon, all crossing Jupiter in the middle. Io swings six radii out and is back in under two days. Callisto swings 26 radii out and takes almost 17.">
 <pre><code>import matplotlib.pyplot as plt
 import numpy as np
 
@@ -74,10 +66,6 @@ plt.axhspan(-1, 1, color="gray")  # Jupiter
 plt.xlabel("Night")
 plt.ylabel("Jupiter radii")
 plt.legend(ncols=4, loc="lower center", bbox_to_anchor=(0.5, 1))</code></pre>
-<picture slot="output">
-<source srcset="images/galileo-dark.png" media="(prefers-color-scheme: dark)">
-<img src="images/galileo.png" width="621" height="364" alt="Four waves over 20 nights, one for each moon, all crossing Jupiter in the middle. Io swings six radii out and is back in under two days. Callisto swings 26 radii out and takes almost 17.">
-</picture>
 </callie-py>
 </div>
 <section class="write" aria-label="What you'd write" hidden>

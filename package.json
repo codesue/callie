@@ -67,7 +67,7 @@
 		"check": "tsc --noEmit && biome check && markdownlint-cli2 && bartleby check",
 		"format": "biome check --write && markdownlint-cli2 --fix",
 		"generate": "node scripts/generate.ts",
-		"save": "npm run site && node tools/callie.js save site/index.md scripts/widgets/demo.html --page _site/index.html --figures site/images",
+		"save": "npm run site && node tools/callie.js save site/index.md scripts/widgets/demo.html scripts/widgets/markdown.html --page _site/index.html",
 		"dev": "npm run site && node scripts/serve.ts",
 		"site": "npm run build && node scripts/site.ts && html-validate _site/index.html",
 		"test": "npm run build && vitest run",
