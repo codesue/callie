@@ -12,7 +12,7 @@ import type {
 } from "./types.ts";
 
 /** How long an interrupted run gets to finish before the worker is ended anyway. */
-const INTERRUPT_GRACE = 3000;
+const INTERRUPT_GRACE = 1500;
 
 /** The signal Python turns into KeyboardInterrupt. */
 const SIGINT = 2;

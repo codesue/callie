@@ -19,7 +19,8 @@ Suzen was away for these.
 - **A block without a `session` starts fresh on every run.** So a second run can't pass only because of what the first left behind. The other way is to keep a block's variables until Reset.
 - **Reset puts back the code and saved output, and leaves a session's variables alone.** Clearing them would surprise the other blocks that share them. The other way is a second button to clear variables.
 - **No autorun.** Python is a 6 MB download, so it waits for a reader. A page can call `run()` itself.
-- **Stopping restarts Python on most pages.** Interrupting it without a restart needs cross-origin isolation, which GitHub Pages and most static hosts can't turn on. Callie uses the interrupt when it can, and gives it 3 seconds. With 1.5, a slow test machine lost its variables for no reason.
+- **Stopping restarts Python on most pages.** Interrupting it without a restart needs cross-origin isolation, which GitHub Pages and most static hosts can't turn on. Callie uses the interrupt when it can, and gives it 1.5 seconds.
+- **Callie wraps the number that interrupts Python.** Pyodide reads it and then writes 0 back, so a signal in between was erased. In a test, 72 of 1,926 were lost, and with the wrapper none of 18,419 were. A longer wait didn't help, because the signal was already gone.
 - **Python always has an interrupt buffer to check, even when nothing can write to it.** Without one, WebKit kept running loops after Stop, each using a processor, until Python took over 20 seconds to start again. With one, Python calls JavaScript often enough for the worker to end. A loop of 3 million steps takes about 250 ms either way in Chromium. The alternative was to tell Safari readers to reload the page.
 - **Output stops at 200,000 characters.** More would slow the page down, and the block says what's left out. The number is in `src/python/runner.py`.
 - **HTML results are off unless the author adds `rich-output`,** and then they show in a frame that can't run scripts. The other way is to show them in the page, which would let code change it.
@@ -63,8 +64,8 @@ Suzen was away for these.
 - **The page opens with the problem Callie solves.** It used to open with what Suzen likes. A reader wants to know what it does for them.
 - **No whimsy.** Suzen would rather get things right and make them intuitive. So the page has no jokes, and numbers you can drag are off the list.
 - **One demo replaced five sections.** The page had eight blocks in a row, and Suzen said that was too much. Figures, looks, and PyTorch are choices in the demo now. Shared variables are only in the README.
-- **The demo shows the HTML for what you pick, and a test pastes it into an empty page.** It has to look and run the same there.
-- **That HTML is as wide as the demo and always in view.** Suzen liked seeing it and the block together. A tab was a close second, and a title bar with a Copy HTML button was a no.
+- **The demo shows the HTML for what you pick, and a test runs it on an empty page.** It has to look and run the same there.
+- **That HTML is always in view, with no Copy button.** The demo is for trying Callie, so seeing the block and its HTML together matters more than copying. Its edges line up with the controls and the block. A tab was a close second.
 - **The demo's HTML is in `scripts/widgets/`, as on Bartleby's page.** Bartleby 0.3.0 ends a wide figure at its first blank line, and Python has blank lines.
 
 ### Working on the project

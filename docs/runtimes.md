@@ -85,6 +85,8 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
+Some code can't be interrupted, such as a long `time.sleep`. Callie gives it 1.5 seconds, then restarts Python.
+
 ### Content security policy
 
 With your own copy of Pyodide, this is enough:

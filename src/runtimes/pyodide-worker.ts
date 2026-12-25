@@ -5,6 +5,7 @@ import type { PyodideAPI } from "pyodide";
 import { packageName } from "../packages.ts";
 import { PYODIDE_FILES } from "../pyodide.generated.ts";
 import runnerSource from "../python/runner.py";
+import { interruptBuffer } from "./interrupt.ts";
 import type { RunEvent, RunRequest } from "./types.ts";
 
 export type ToWorker =
@@ -156,7 +157,9 @@ async function start(url: string, interrupt?: Int32Array): Promise<void> {
 	// WebKit, which Safari uses, leaves a worker running after terminate() while its
 	// code is in a Python loop. With a buffer to check, Python calls JavaScript every
 	// so often, and the worker ends.
-	pyodide.setInterruptBuffer(interrupt ?? new Int32Array(1));
+	pyodide.setInterruptBuffer(
+		interrupt ? interruptBuffer(interrupt) : new Int32Array(1),
+	);
 	const namespace = pyodide.toPy({ __name__: "callie_runner" });
 	pyodide.runPython(runnerSource, {
 		globals: namespace,
