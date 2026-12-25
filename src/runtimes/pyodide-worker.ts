@@ -144,6 +144,17 @@ scope.fetch = async (input, init) => {
 	}
 };
 
+// Pyodide only logs it when its own file won't compile, and then waits forever.
+const { instantiateStreaming } = WebAssembly;
+WebAssembly.instantiateStreaming = async (source, imports) => {
+	try {
+		return await instantiateStreaming(source, imports);
+	} catch (error) {
+		onFailedDownload?.(error);
+		throw error;
+	}
+};
+
 // ---------- Starting Python ----------
 
 /** Whether Python can wait for a promise, which browsers call JSPI. */

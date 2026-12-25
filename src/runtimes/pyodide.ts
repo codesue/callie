@@ -31,16 +31,33 @@ interface PythonWorker {
 	memory: SharedArrayBuffer | undefined;
 }
 
-/** The browser won't start a worker here, whatever the connection. */
+/** The browser won't run Python in this page, whatever the connection. */
 class Blocked extends Error {
-	override message = "The browser blocked the worker.";
+	readonly by: "worker" | "policy" | "browser";
+
+	constructor(by: Blocked["by"], cause?: unknown) {
+		super(
+			`The browser blocked ${by === "worker" ? "the worker" : "WebAssembly"}.`,
+			{
+				cause,
+			},
+		);
+		this.by = by;
+	}
 }
 
 function startWorker(url: string): Worker {
+	if (!("WebAssembly" in globalThis)) throw new Blocked("browser");
+	try {
+		// The smallest module there is, to find out whether the page allows any.
+		new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0));
+	} catch (cause) {
+		throw new Blocked("policy", cause);
+	}
 	try {
 		return new Worker(url, { type: "module", name: "callie" });
 	} catch (cause) {
-		throw new Blocked(undefined, { cause });
+		throw new Blocked("worker", cause);
 	}
 }
 
@@ -48,9 +65,15 @@ function startWorker(url: string): Worker {
 function whyNot(error: unknown): string {
 	if (!(error instanceof Blocked))
 		return "Couldn't download Python. Check your connection, then press Run to try again.";
-	return location.protocol === "file:"
-		? "Python can't start in a page that's open as a file. Start a web server in the page's folder, such as python3 -m http.server, and open the page from there."
-		: "The browser wouldn't let this page start Python. The page's author needs to add worker-src blob: to its content security policy.";
+	if (error.by === "browser")
+		return "Python needs WebAssembly, and this browser has it turned off. Try another browser.";
+	if (error.by === "worker" && location.protocol === "file:")
+		return "Python can't start in a page that's open as a file. Start a web server in the page's folder, such as python3 -m http.server, and open the page from there.";
+	const rule =
+		error.by === "worker"
+			? "worker-src blob:"
+			: "'wasm-unsafe-eval' to script-src";
+	return `The browser wouldn't let this page start Python. The page's author needs to add ${rule} ${error.by === "worker" ? "to" : "in"} its content security policy.`;
 }
 
 export class PyodideRuntime implements Runtime {
@@ -198,7 +221,9 @@ export class PyodideRuntime implements Runtime {
 		};
 		worker.onerror = (event) => {
 			// A worker that never got to run has nothing to say about it.
-			const error = event.message ? new Error(event.message) : new Blocked();
+			const error = event.message
+				? new Error(event.message)
+				: new Blocked("worker");
 			const detail = error.message;
 			if (python.started) this.#onMessage?.({ type: "broken", detail });
 			else reject(error);

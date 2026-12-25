@@ -21,6 +21,9 @@ img, svg { max-width: 100%; height: auto; }`;
  */
 const MOST_TURNS = 2000;
 
+/** The most results in HTML. */
+const MOST_PAGES = 50;
+
 /** Which theme each <source> in a saved <picture> is for. */
 const themes = new WeakMap<HTMLSourceElement, string>();
 
@@ -52,6 +55,8 @@ export class OutputView {
 	/** How much this run has shown, to stop at a limit. */
 	#length = 0;
 	#results = 0;
+	/** How many of those are HTML. */
+	#pages = 0;
 	#turns = 0;
 	/** What the block has already said is left out. */
 	readonly #cuts = new Set<string>();
@@ -92,7 +97,8 @@ export class OutputView {
 		this.element.replaceChildren();
 		this.element.hidden = true;
 		this.element.style.minBlockSize = "";
-		this.#length = this.#results = this.#turns = this.#unloaded = 0;
+		this.#length = this.#results = this.#turns = 0;
+		this.#pages = this.#unloaded = 0;
 		this.#cuts.clear();
 		this.element.setAttribute("aria-label", "Output");
 		this.element.part.remove("saved");
@@ -190,16 +196,19 @@ export class OutputView {
 	text({ stream, text }: EventOf<"text">): void {
 		// C code and servers send text that runner.py doesn't count.
 		const room = MOST_TEXT - this.#length;
-		if (text.length > room) this.cut({ kind: "cut", limit: MOST_TEXT });
-		if (room <= 0) return;
-		this.#length += text.length;
-		if (stream !== this.#waitingStream && this.#turns < MOST_TURNS) {
-			this.#write();
-			this.#turns++;
-			this.#waitingStream = stream;
+		if (room > 0) {
+			this.#length += text.length;
+			if (stream !== this.#waitingStream && this.#turns < MOST_TURNS) {
+				this.#write();
+				this.#turns++;
+				this.#waitingStream = stream;
+			}
+			if (!this.#waiting) requestAnimationFrame(() => this.#write());
+			this.#waiting += text.slice(0, room);
 		}
-		if (!this.#waiting) requestAnimationFrame(() => this.#write());
-		this.#waiting += text.slice(0, room);
+		if (text.length <= room) return;
+		this.#write();
+		this.cut({ kind: "cut", limit: MOST_TEXT });
 	}
 
 	/** Says once that the rest is left out. */
@@ -254,6 +263,11 @@ export class OutputView {
 
 	value(event: EventOf<"value">): void {
 		if (!this.#hasRoom()) return;
+		// Each one is a page of its own, so a loop of them would freeze this one.
+		if (event.html !== undefined && ++this.#pages > MOST_PAGES) {
+			this.cut({ kind: "cut" });
+			return;
+		}
 		if (event.html !== undefined) this.#add(this.#rich(event.html));
 		else this.#add(make("pre", "text value", "output-text value", event.text));
 		this.#speak(event.text);

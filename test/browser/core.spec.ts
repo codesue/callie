@@ -190,6 +190,31 @@ test("survives far more output than it shows", async ({ page }) => {
 		"This printed more than Callie shows, so the rest is left out after 200,000 characters.",
 	);
 	await expect(run).toBeVisible();
+
+	// Text from C code gets here in pieces of its own size.
+	await open(
+		page,
+		block("import os\nos.write(1, b'x' * 300_000 + b'\\n')\nprint('end')"),
+	);
+	await run.click();
+	await expect(output).toHaveText(
+		/^x{200000}\s*This printed more than Callie shows[^x]*$/,
+	);
+});
+
+test("shows only so many results in HTML", async ({ page }) => {
+	await open(
+		page,
+		block(
+			"class Moon:\n    def _repr_html_(self): return '<p>Io</p>'\nfor n in range(200): display(Moon())",
+			"rich-output",
+		),
+	);
+	const { host, run, output } = parts(page);
+	await run.click();
+	await expect(output).toContainText("so the rest are left out");
+	await expect(run).toBeVisible();
+	await expect(host.locator("iframe")).toHaveCount(50);
 });
 
 test("Stop works at once, however fast the code shows things", async ({
@@ -469,7 +494,27 @@ test("says why when the browser won't start Python", async ({ page }) => {
 	});
 	const { run, output } = parts(page);
 	await run.click();
-	await expect(output).toContainText("add worker-src blob:");
+	await expect(output).toContainText("add worker-src blob: to its");
+
+	await open(page, block("6 * 7"), {
+		headers: {
+			"content-security-policy":
+				"script-src 'self' 'unsafe-inline'; worker-src blob:",
+		},
+	});
+	await run.click();
+	await expect(output).toContainText("add 'wasm-unsafe-eval' to script-src in");
+
+	// Pyodide would wait forever for a file that the browser can't read.
+	await open(page, block("6 * 7"));
+	await page.route("**/pyodide.asm.wasm", (route) =>
+		route.fulfill({ contentType: "application/wasm", body: "not Python" }),
+	);
+	await run.click();
+	await expect(output).toContainText("Couldn't download Python");
+	await page.unroute("**/pyodide.asm.wasm");
+	await run.click();
+	await expect(output).toHaveText("42");
 
 	// Whether a page that's open as a file can start Python is up to the browser.
 	const file = test.info().outputPath("page.html");
