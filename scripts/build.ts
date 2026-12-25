@@ -10,6 +10,7 @@ import {
 	readdir,
 	readFile,
 	rm,
+	rmdir,
 	writeFile,
 } from "node:fs/promises";
 import path from "node:path";
@@ -157,9 +158,30 @@ await writeFile(
 await chmod(command, 0o755);
 await cp(src("styles/follow-bartleby.css"), path.join(dist, "bartleby.css"));
 
+/** Deletes the types in a folder that these files don't lead to. */
+async function pruneTypes(folder: string, files: string[]): Promise<void> {
+	const needed = new Set<string>();
+	const follow = async (file: string): Promise<void> => {
+		if (needed.has(file)) return;
+		needed.add(file);
+		const source = await readFile(file, "utf8");
+		for (const [, name = ""] of source.matchAll(/["'](\.[^"']+)\.ts["']/g))
+			await follow(path.join(path.dirname(file), `${name}.d.ts`));
+	};
+	for (const file of files) await follow(path.join(folder, file));
+	for (const name of await readdir(folder, { recursive: true })) {
+		const file = path.join(folder, name);
+		if (name.endsWith(".d.ts") && !needed.has(file)) await rm(file);
+	}
+	for (const name of await readdir(folder))
+		await rmdir(path.join(folder, name)).catch(() => {});
+}
+
 // The types of what a page imports, and of what a site's build imports.
 for (const config of ["tsconfig.build.json", "tsconfig.tools.json"])
 	execFileSync(path.join(root, "node_modules/.bin/tsc"), ["-p", config], {
 		cwd: root,
 		stdio: "inherit",
 	});
+await pruneTypes(dist, ["callie.d.ts"]);
+await pruneTypes(tools, ["plugins/astro.d.ts", "plugins/remark.d.ts"]);

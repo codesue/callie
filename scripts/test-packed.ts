@@ -36,6 +36,21 @@ const CDN_HEADERS = {
 	"x-content-type-options": "nosniff",
 };
 
+/** Uses every path and type that people can import. */
+const TYPED = `import { type CalliePy, type CallieState } from "@codesue/callie";
+import "@codesue/callie/callie.js";
+import astro from "@codesue/callie/astro";
+import remark from "@codesue/callie/remark";
+const block: CalliePy = document.createElement("callie-py");
+block.code = "1 + 1";
+const states: CallieState[] = [block.state];
+block.addEventListener("callie-state", ({ detail }) => states.push(detail.state));
+document.addEventListener("callie-state", ({ detail }) => states.push(detail.state));
+await block.run();
+console.log(astro(), remark);
+export {};
+`;
+
 const page = (script: string) => `<!DOCTYPE html>
 <title>Scratch project</title>
 <script type="module" src="${script}"></script>
@@ -81,11 +96,25 @@ try {
 		path.join(project, "main.ts"),
 		'import "@codesue/callie";\ndocument.querySelector("callie-py")?.run();\n',
 	);
-	execFileSync(
-		path.join(root, "node_modules/.bin/tsc"),
-		["--noEmit", "--strict", "--module", "nodenext", "main.ts"],
-		{ cwd: project, stdio: "inherit" },
-	);
+	await writeFile(path.join(project, "types.ts"), TYPED);
+	for (const [module, resolution] of [
+		["nodenext", "nodenext"],
+		["esnext", "bundler"],
+	] as const)
+		execFileSync(
+			path.join(root, "node_modules/.bin/tsc"),
+			[
+				...["--noEmit", "--strict", "--module", module],
+				...["--moduleResolution", resolution, "main.ts", "types.ts"],
+			],
+			{ cwd: project, stdio: "inherit" },
+		);
+	for (const name of ["astro", "remark"])
+		execFileSync(
+			"node",
+			["--input-type=module", "-e", `await import("@codesue/callie/${name}")`],
+			{ cwd: project, stdio: "inherit" },
+		);
 	execFileSync(
 		"node",
 		["--input-type=module", "-e", 'await import("@codesue/callie")'],

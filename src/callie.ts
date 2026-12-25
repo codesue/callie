@@ -17,4 +17,8 @@ declare global {
 			state: import("./element.ts").CallieState;
 		}>;
 	}
+	// The event bubbles, so a page can listen for every block at once.
+	interface DocumentEventMap {
+		"callie-state": HTMLElementEventMap["callie-state"];
+	}
 }
