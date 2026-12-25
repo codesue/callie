@@ -58,7 +58,7 @@ Already have a Jupyter notebook? The `callie` command turns it into a post, and 
 
 ## Install
 
-Load Callie from a CDN by adding this line to your page:
+Load Callie from a CDN by adding this line to your page's `<head>`:
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
