@@ -21,10 +21,26 @@ npm ci
 npm run build
 ```
 
-Copy the `dist/` folder to your site as `callie/`, and load the script. Keep the files together, because `callie.js` loads the others when it needs them:
+Copy the `dist/` folder next to your page as `callie/`. Keep its files together, because `callie.js` loads the others when it needs them. Here's a whole page to start from:
 
 ```html
-<script type="module" src="/callie/callie.js"></script>
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Moons</title>
+<script type="module" src="callie/callie.js"></script>
+
+<callie-py>
+  days = 16.689
+  print(f"Callisto goes around {365 / days:.0f} times a year")
+</callie-py>
+```
+
+Browsers don't load scripts like this one on a page you open as a file, so you'd see only the code. Start a server in the page's folder, then open <http://localhost:8000>:
+
+```sh
+python3 -m http.server
 ```
 
 Once a version is out, you can load it from a CDN instead, or install it with `npm install @codesue/callie` and import it:
