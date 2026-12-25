@@ -344,7 +344,14 @@ test("says what to do about an error", async ({ site }) => {
 		`\`\`\`python run session=a ${PYODIDE}\n${code}\n\`\`\`\n`;
 	await site.write(
 		"a.md",
-		["import snowballstemmer", "open('a.csv')", "moons"].map(run).join("\n"),
+		[
+			"import snowballstemmer",
+			"open('a.csv')",
+			"from urllib.request import urlopen\nurlopen('https://example.com')",
+			"moons",
+		]
+			.map(run)
+			.join("\n"),
 	);
 	const { said } = await site.callie("save", "a.md");
 	expect(
@@ -352,8 +359,10 @@ test("says what to do about an error", async ({ site }) => {
 	).toContain(`a.md:1: not saved: ModuleNotFoundError: No module named 'snowballstemmer'
   Add the package that it comes from to packages.
 a.md:5: not saved: FileNotFoundError: [Errno 44] No such file or directory: 'a.csv'
-  A browser can't see the files on your computer. Load it from a web address, or put the data in the code.
-a.md:9: not saved: NameError: name 'moons' is not defined
+  A browser can't see the files on your computer. Load it by its web address with open_url from pyodide.http, or put the data in the code.
+a.md:9: not saved: RuntimeError: TLS not supported in this environment
+  Python in a browser can't open its own connections. Load the address with open_url from pyodide.http first.
+a.md:14: not saved: NameError: name 'moons' is not defined
   The block on line 1 shares its variables, and it failed first. Fix that one.`);
 
 	await site.write(

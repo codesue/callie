@@ -327,7 +327,10 @@ class FileWork {
 			next = "Add the package that it comes from to packages.";
 		else if (problem.startsWith("FileNotFoundError"))
 			next =
-				"A browser can't see the files on your computer. Load it from a web address, or put the data in the code.";
+				"A browser can't see the files on your computer. Load it by its web address with open_url from pyodide.http, or put the data in the code.";
+		else if (problem.includes("TLS not supported"))
+			next =
+				"Python in a browser can't open its own connections. Load the address with open_url from pyodide.http first.";
 		else if (problem.startsWith("NameError") && earlier)
 			next = `The block on line ${earlier} shares its variables, and it failed first. Fix that one.`;
 		return `\n  ${next}`;
