@@ -238,6 +238,11 @@
 		padding: var(--space-4);
 	}
 
+	/* The widest line of saved output fits at 360px. */
+	.stage {
+		padding: var(--space-3);
+	}
+
 	/* Copy sits above the HTML here, not beside it. */
 	.write pre {
 		padding-block-start: var(--space-7);

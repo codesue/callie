@@ -146,6 +146,15 @@ for (const colorScheme of ["light", "dark"] as const) {
 		await expect(
 			page.getByRole("button", { name: "Run", exact: true }),
 		).toHaveCount(2);
+		// The moons would jump to the next line if there weren't room for them.
+		const { rows, room } = await page
+			.locator("#example-text .output-label + *")
+			.evaluate((output) => ({
+				rows: output.textContent?.split("\n").length,
+				room:
+					output.clientHeight / parseFloat(getComputedStyle(output).lineHeight),
+			}));
+		expect(Math.round(room)).toBe(rows);
 		for (const look of ["Default", "Docs", "Bare"])
 			for (const theme of ["Day", "Night"]) {
 				await choose(page, ["Look", look], ["Theme", theme]);
