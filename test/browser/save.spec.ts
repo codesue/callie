@@ -1,4 +1,4 @@
-// The callie save command, run the way an author would run it.
+// The callie command, run the way an author would run it.
 
 import { execFile } from "node:child_process";
 import {
@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test as plainTest } from "@playwright/test";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -215,6 +216,108 @@ test("runs the blocks on the page they belong to", async ({ site }) => {
 	expect(plain.code).toBe(2);
 });
 
+const NOTEBOOK = JSON.stringify({
+	nbformat: 4,
+	metadata: { kernelspec: { language: "python" } },
+	cells: [
+		{ cell_type: "markdown", source: "# Moons\n\n$$T^2 = a^3$$" },
+		{
+			cell_type: "code",
+			source: "%matplotlib inline\nimport matplotlib.pyplot as plt",
+			outputs: [],
+		},
+		{
+			cell_type: "code",
+			source: "days = [1.769, 3.551]\ndisplay(days)\nprint('<b>')",
+			outputs: [
+				{
+					output_type: "display_data",
+					data: { "text/plain": "[1.769, 3.551]" },
+				},
+				{ output_type: "stream", name: "stdout", text: "<b>\n" },
+			],
+		},
+		{
+			cell_type: "code",
+			source: "plt.plot(days);",
+			outputs: [
+				{
+					output_type: "display_data",
+					data: {
+						// One clear pixel, which is out of date.
+						"image/png":
+							"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+					},
+				},
+			],
+		},
+	],
+});
+
+test("turns a notebook into Markdown that it can keep up to date", async ({
+	site,
+}) => {
+	await site.write("moons.ipynb", NOTEBOOK);
+	const { code, said } = await site.callie("import", "moons.ipynb");
+	expect(said).toContain("Wrote moons.md, with 3 blocks and 1 picture.");
+	expect(code).toBe(0);
+	const text = await site.read("moons.md");
+	await site.write(
+		"moons.md",
+		text.replaceAll("python run", `python run ${PYODIDE}`),
+	);
+	const checked = await site.callie("save", "--check", "moons.md");
+	expect(checked.said).toContain("3 blocks: 1 out of date, 2 up to date.");
+	expect((await site.callie("save", "moons.md")).code).toBe(0);
+	const again = await site.callie("save", "--check", "moons.md");
+	expect(again.said).toContain("3 blocks: 3 up to date.");
+	expect((await site.callie("import", "moons.ipynb")).said).toContain(
+		"moons.md is already there",
+	);
+});
+
+test("turns a notebook into a page that works", async ({ site, browser }) => {
+	await site.write("moons.ipynb", NOTEBOOK);
+	await site.callie("import", "moons.ipynb", "moons.html");
+	const html = (await site.read("moons.html"))
+		.replace("callie/callie.js", "http://localhost:4173/dist/callie.js")
+		.replace(
+			"<title>",
+			'<meta name="callie-pyodide-src" content="http://localhost:4173/pyodide/">\n<title>',
+		);
+	const url = "http://localhost:4173/moons.html";
+	for (const javaScriptEnabled of [false, true]) {
+		const context = await browser.newContext({
+			javaScriptEnabled,
+			viewport: { width: 360, height: 740 },
+		});
+		const page = await context.newPage();
+		await page.route(url, (route) =>
+			route.fulfill({ body: html, contentType: "text/html" }),
+		);
+		await page.goto(url);
+		await expect(page.locator("math")).toBeVisible();
+		// Callie shows its own copy of the saved text.
+		const saved = javaScriptEnabled ? ".output" : "[slot=output]";
+		await expect(page.locator("callie-py").nth(1).locator(saved)).toContainText(
+			"[1.769, 3.551]\n<b>",
+		);
+		if (javaScriptEnabled) {
+			const { violations } = await new AxeBuilder({ page }).analyze();
+			expect(violations).toEqual([]);
+			await page.getByRole("button", { name: "Run all 3" }).click();
+			await expect(
+				page.locator("callie-py").nth(2).locator("img.figure"),
+			).toBeVisible({ timeout: 60_000 });
+			const overflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - innerWidth,
+			);
+			expect(overflow).toBeLessThanOrEqual(0);
+		}
+		await context.close();
+	}
+});
+
 test("says what's wrong with what was typed", async ({ site }) => {
 	await site.write("a.md", "# Nothing here\n");
 	const says = async (...args: string[]) => {
@@ -229,6 +332,20 @@ test("says what's wrong with what was typed", async ({ site }) => {
 	expect(await says("save", "a.md", "--chek")).toContain("--chek");
 	expect(await says("sav")).toContain("callie has no command called sav.");
 	expect((await site.callie("save", "--help")).code).toBe(0);
+
+	expect(await says("import")).toContain("callie import needs a notebook.");
+	expect(await says("import", "a.md")).toContain("a.md isn't a notebook.");
+	await site.write("a.ipynb", "{}");
+	expect(await says("import", "a.ipynb")).toContain(
+		"a.ipynb isn't a notebook that callie can read.",
+	);
+	expect(await says("import", "a.ipynb", "a.pdf")).toContain(
+		"callie can't write a.pdf.",
+	);
+	expect(await says("import", "a.ipynb", "b.md", "c.md")).toContain(
+		"callie import takes one notebook at a time.",
+	);
+	expect((await site.callie("import", "--help")).code).toBe(0);
 });
 
 test("says how to get Playwright", async ({ site }) => {

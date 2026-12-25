@@ -253,6 +253,22 @@ test("shares variables within a session and says so", async ({ page }) => {
 	await expect(other.error).toContainText("NameError");
 });
 
+test("display() shows values before the code ends", async ({ page }) => {
+	await open(
+		page,
+		block(
+			"class Moon:\n    def _repr_html_(self): return '<b>Io</b>'\ndisplay('Io', 2)\nprint('then')\ndisplay(Moon())",
+			"rich-output",
+		),
+	);
+	const { run, output, host } = parts(page);
+	await run.click();
+	await expect(output).toHaveText("'Io'2then");
+	await expect(
+		host.frameLocator("iframe").getByText("Io", { exact: true }),
+	).toBeVisible();
+});
+
 test("keeps the saved output when Python can't download", async ({ page }) => {
 	await page.route("**/pyodide.asm.wasm", (route) => route.abort());
 	await open(

@@ -21,6 +21,15 @@ const TYPES: Record<string, string> = {
 /** Where site builders keep files that they copy to the top of the site. */
 export const PUBLIC = ["public", "static"];
 
+/** What a page calls a file in its site. */
+export function addressFrom(page: string, file: string, root: string): string {
+	const inRoot = path.relative(root, file).split(path.sep);
+	const names = PUBLIC.includes(inRoot[0] ?? "")
+		? ["", ...inRoot.slice(1)]
+		: path.relative(path.dirname(path.resolve(page)), file).split(path.sep);
+	return names.map(encodeURIComponent).join("/");
+}
+
 /** The files a page loads, next to the folder that has the command. */
 const CALLIE = "/_callie/";
 const callie = fileURLToPath(new URL("../dist/", import.meta.url));

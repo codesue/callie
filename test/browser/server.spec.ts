@@ -113,7 +113,8 @@ test("behaves like the browser runtime", async ({ page }) => {
 			block(
 				"import subprocess\nsubprocess.run(['echo', 'from a shell']);",
 				onServer,
-			),
+			) +
+			block("display('Io', 2)\nprint('after')", onServer),
 	);
 	const at = (index: number) => parts(page, index);
 	await at(0).run.click();
@@ -136,6 +137,8 @@ test("behaves like the browser runtime", async ({ page }) => {
 	await expect(at(6).output.getByAltText("A line")).toBeVisible();
 	await at(7).run.click();
 	await expect(at(7).output).toContainText("from a shell");
+	await at(8).run.click();
+	await expect(at(8).output).toHaveText("'Io'2after");
 });
 
 test("stops a loop on the server and keeps its state", async ({ page }) => {

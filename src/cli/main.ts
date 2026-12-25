@@ -2,15 +2,18 @@
 
 import { parseArgs } from "node:util";
 import pack from "../../package.json" with { type: "json" };
+import { importNotebook } from "./import.ts";
 import { Problem } from "./problem.ts";
 import { save } from "./save.ts";
 
 const HELP = `Usage: callie <command> [options]
 
-Saves the output of the Python blocks in your pages.
+Saves the output of the Python blocks in your pages, and turns notebooks into
+pages.
 
 Commands:
-  save FILE...  Run each block, and write what it shows into the file.
+  save FILE...            Run each block, and write what it shows into the file.
+  import NOTEBOOK [FILE]  Turn a notebook into Markdown or an HTML page.
 
 Options:
   -V, --version  Print the version number.
@@ -19,6 +22,7 @@ Options:
 Examples:
   callie save moons.md            # run the blocks in moons.md, and save their output
   callie save --check posts/*.md  # change nothing, and fail if any output is out of date
+  callie import moons.ipynb       # write moons.md, with the notebook's outputs saved
 
 Source and docs: https://github.com/codesue/callie`;
 
@@ -40,6 +44,21 @@ Options:
   --root FOLDER     The top folder of your site. The default is where you are.
   -h, --help        Show this help.`;
 
+const IMPORT_HELP = `Usage: callie import [options] NOTEBOOK [FILE]
+
+Turns a Jupyter notebook into Markdown, with its code in blocks that readers can
+run and its outputs saved. Its code doesn't run, and the notebook doesn't change.
+
+Without a FILE, moons.ipynb becomes moons.md. Name one that ends in .html to get
+a whole page. Never replaces a file.
+
+Options:
+  --tags            Write <callie-py> tags in Markdown. Use it if your site
+                    doesn't have Callie's plugin.
+  --figures FOLDER  Put figures in this folder. The default is a new one next to
+                    the file, such as moons-figures.
+  -h, --help        Show this help.`;
+
 const COMMANDS: Record<string, (args: string[]) => Promise<boolean>> = {
 	async save(args) {
 		const { values, positionals } = read(args, {
@@ -56,6 +75,26 @@ const COMMANDS: Record<string, (args: string[]) => Promise<boolean>> = {
 				"Name one, such as callie save moons.md.",
 			);
 		return save({ ...values, files: positionals });
+	},
+	async import(args) {
+		const { values, positionals } = read(args, {
+			tags: { type: "boolean", default: false },
+			figures: { type: "string" },
+			help: { type: "boolean", short: "h", default: false },
+		});
+		if (values.help) return say(IMPORT_HELP);
+		const [notebook, to, ...others] = positionals;
+		if (!notebook)
+			throw new Problem(
+				"callie import needs a notebook.",
+				"Name one, such as callie import moons.ipynb.",
+			);
+		if (others.length > 0)
+			throw new Problem(
+				"callie import takes one notebook at a time.",
+				"Name the notebook, and then the file to write.",
+			);
+		return importNotebook({ ...values, notebook, to });
 	},
 };
 

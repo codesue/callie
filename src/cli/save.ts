@@ -14,7 +14,13 @@ import {
 	samePicture,
 } from "./browser.ts";
 import { Problem } from "./problem.ts";
-import { blankPage, PUBLIC, type Server, serve } from "./server.ts";
+import {
+	addressFrom,
+	blankPage,
+	PUBLIC,
+	type Server,
+	serve,
+} from "./server.ts";
 import {
 	blockTag,
 	isMarkdown,
@@ -42,7 +48,7 @@ type Result = "same" | "changed" | "skipped" | "problem";
 
 const isAddress = (text: string) => /^https?:\/\//.test(text);
 
-const kindOf = (file: string) =>
+export const kindOf = (file: string) =>
 	stat(file).then(
 		(found) => (found.isDirectory() ? "folder" : "file"),
 		() => undefined,
@@ -392,22 +398,11 @@ class FileWork {
 		const stem = path.basename(this.#file, path.extname(this.#file));
 		for (let i = 1; ; i++) {
 			const file = path.join(this.#folder, `${stem}-figure-${i}.png`);
-			const address = this.#addressFrom(file);
+			const address = addressFrom(this.#file, file, this.#root);
 			if (this.#used.has(address) || (await kindOf(file))) continue;
 			this.#used.add(address);
 			return address;
 		}
-	}
-
-	/** What the page calls a file. */
-	#addressFrom(file: string): string {
-		const inRoot = path.relative(this.#root, file).split(path.sep);
-		const names = PUBLIC.includes(inRoot[0] ?? "")
-			? ["", ...inRoot.slice(1)]
-			: path
-					.relative(path.dirname(path.resolve(this.#file)), file)
-					.split(path.sep);
-		return names.map(encodeURIComponent).join("/");
 	}
 
 	/** The file behind an address in the page. */
@@ -449,7 +444,7 @@ const tidy = (text: string) =>
 		.trimEnd();
 
 /** Puts text that comes in a row in one piece. */
-function merge(outputs: Output[]): Output[] {
+export function merge(outputs: Output[]): Output[] {
 	const merged: Output[] = [];
 	for (const output of outputs) {
 		const last = merged.at(-1);

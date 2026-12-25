@@ -1,6 +1,6 @@
 # Writing
 
-Write runnable blocks as plain Markdown, and let one command save what they show.
+Write runnable blocks as plain Markdown, or start from a notebook. Let one command save what they show.
 
 ## Mark code blocks to run
 
@@ -56,6 +56,24 @@ unified()
 ```
 
 `allowDangerousHtml` keeps the HTML in your Markdown, which is where saved figures are.
+
+## Start from a notebook
+
+```sh
+npx callie import moons.ipynb
+```
+
+`callie import` turns a Jupyter notebook into `moons.md`. Its code goes in blocks that share variables, with the notebook's outputs saved under them. Its figures go in a new folder, `moons-figures`. The command doesn't run your code, change the notebook, or replace a file.
+
+- To get a whole HTML page instead, name one: `npx callie import moons.ipynb moons.html`.
+- If your site doesn't have Callie's plugin, add `--tags` to get `<callie-py>` tags in the Markdown.
+- In Astro, add `--figures public/images`, so Astro publishes the figures.
+
+The command lists the packages that your code imports. It doesn't guess: if a module doesn't come with Pyodide, it tells you, so you can add the right name to `packages`.
+
+It takes out lines that only set Jupyter up, such as `%matplotlib inline`, and turns `%pip install` into `packages`. Code that only Jupyter can run, such as `!ls`, becomes an ordinary code block. So does an output that needs Jupyter, if it has a plain version.
+
+Then run `callie save` on the new file. It finds the blocks that don't run in a browser, such as one that opens a file on your computer. It also draws the figures in your page's colors.
 
 ## Save output
 

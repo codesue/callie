@@ -176,6 +176,7 @@ class Runner:
         self._current = None
         self._shown = []
         self._session = None
+        self._rich = False
         self._colors = None
         # Each session's Matplotlib settings, with the colors they started from.
         self._settings = {}
@@ -192,6 +193,7 @@ class Runner:
         self._written = 0
         self._shown = []
         self._session = session
+        self._rich = rich
         self._colors = _Colors(ink, paper) if ink and paper else None
         self._files.add(filename)
         # Tracebacks read source lines from here. No mtime means it's never checked against a file.
@@ -298,6 +300,7 @@ class Runner:
             builtins.input,
             getpass.getpass,
             asyncio.run,
+            getattr(builtins, "display", None),
         )
         sys.stdout = _Stream(self, "stdout")
         sys.stderr = _Stream(self, "stderr")
@@ -306,6 +309,7 @@ class Runner:
             builtins.input = self._input
             getpass.getpass = self._getpass
         asyncio.run = _explain_run(asyncio.run)
+        builtins.display = self._display
         self._current = module
         _module.set(module)
         self._close_figures()
@@ -320,7 +324,9 @@ class Runner:
                 _cancel_tasks(module)
             _module.set(None)
             sys.stdout, sys.stderr, main, *others = before
-            builtins.input, getpass.getpass, asyncio.run = others
+            builtins.input, getpass.getpass, asyncio.run, builtins.display = others
+            if builtins.display is None:
+                del builtins.display
             if main is not None:
                 sys.modules["__main__"] = main
 
@@ -449,6 +455,11 @@ class Runner:
                 legend.get_frame().set_facecolor(inside)
 
     # Showing values and figures.
+
+    def _display(self, *values, **options):
+        """Shows values before the code ends, like the function Jupyter has."""
+        for value in values:
+            self._show_value(value, self._rich)
 
     def _show_value(self, value, rich):
         if value is None:

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import {
 	bartlebyTokens,
+	importsFile,
 	pyodideVersion,
 	unpackedSize,
 } from "../../scripts/generate.ts";
@@ -48,6 +49,14 @@ it("knows the installed Pyodide's version and file sizes", async () => {
 	expect(PYODIDE_URL).toContain(`/v${PYODIDE_VERSION}/`);
 	for (const file of PYODIDE_FILES)
 		expect(file.size, file.name).toBe(await unpackedSize(file.name));
+});
+
+it("knows which package each import needs", async () => {
+	const file = new URL("../../src/cli/imports.generated.ts", import.meta.url);
+	const written = await readFile(file, "utf8");
+	// The formatter moves a few line breaks.
+	const plain = (text: string) => text.replace(/["\s]/g, "");
+	expect(plain(written)).toBe(plain(await importsFile()));
 });
 
 it("sets every color, font, and radius through a property", async () => {

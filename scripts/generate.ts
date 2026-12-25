@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { loadPyodide } from "pyodide";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const note =
@@ -116,13 +117,33 @@ async function pyodideFile(): Promise<string> {
 	return `${note}\n/** The Pyodide release Callie was built and tested with. */\nexport const PYODIDE_VERSION = "${version}";\n\nexport const PYODIDE_URL = "${base}";\n\n/** What the first Run downloads: bytes once unpacked, and bytes from jsDelivr. */\nexport const PYODIDE_FILES: { name: string; size: number; download: number }[] = ${list};\n`;
 }
 
+/** What each import needs, for callie import. */
+export async function importsFile(): Promise<string> {
+	const lock = import.meta.resolve("pyodide/pyodide-lock.json");
+	const { packages } = JSON.parse(await readFile(fileURLToPath(lock), "utf8"));
+	const names: Record<string, string> = {};
+	for (const [name, { imports }] of Object.entries<{ imports: string[] }>(
+		packages,
+	))
+		for (const item of imports) if (!item.startsWith("_")) names[item] = name;
+	// Many packages share this one, and most of them aren't in Pyodide.
+	delete names.google;
+	const python = await loadPyodide();
+	const standard: string = python.runPython(
+		"import sys; ' '.join(sorted(n for n in sys.stdlib_module_names if n[0] != '_'))",
+	);
+	const list = JSON.stringify(names, Object.keys(names).sort(), "\t");
+	return `${note}\n/** The Pyodide package that has each module. */\nexport const PACKAGES: Record<string, string> = ${list};\n\n/** The modules in Python's standard library. */\nexport const STANDARD = new Set(\n\t"${standard}".split(" "),\n);\n`;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	await writeFile(
 		at("../src/styles/bartleby.generated.ts"),
 		await tokensFile(),
 	);
 	await writeFile(at("../src/pyodide.generated.ts"), await pyodideFile());
+	await writeFile(at("../src/cli/imports.generated.ts"), await importsFile());
 	console.log(
-		"Wrote src/styles/bartleby.generated.ts and src/pyodide.generated.ts",
+		"Wrote src/styles/bartleby.generated.ts, src/pyodide.generated.ts, and src/cli/imports.generated.ts",
 	);
 }

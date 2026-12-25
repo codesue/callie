@@ -1,0 +1,272 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { importNotebook } from "../../src/cli/import.ts";
+import { type Cell, readNotebook } from "../../src/cli/notebook.ts";
+import { readBlocks } from "../../src/cli/source.ts";
+
+/** A PNG of one clear pixel. */
+const PNG =
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+const words = (source: string, more = {}) => ({
+	cell_type: "markdown",
+	source,
+	...more,
+});
+const code = (source: string | string[], ...outputs: object[]) => ({
+	cell_type: "code",
+	source,
+	outputs,
+});
+const print = (text: string | string[]) => ({
+	output_type: "stream",
+	name: "stdout",
+	text,
+});
+const value = (data: object) => ({ output_type: "execute_result", data });
+const book = (cells: object[], more = {}) =>
+	JSON.stringify({ nbformat: 4, metadata: {}, cells, ...more });
+
+const read = (...cells: object[]) => readNotebook("a.ipynb", book(cells));
+const only = (...cells: object[]) =>
+	read(...cells).filter(
+		(cell): cell is Extract<Cell, { kind: "code" }> => cell.kind === "code",
+	);
+
+let folder = "";
+let said: string[] = [];
+
+beforeEach(async () => {
+	folder = await mkdtemp(path.join(tmpdir(), "callie-import-"));
+	said = [];
+	vi.spyOn(console, "log").mockImplementation((text) => said.push(text));
+});
+
+afterEach(async () => {
+	vi.restoreAllMocks();
+	await rm(folder, { recursive: true });
+});
+
+/** Imports a notebook the way the command does. */
+async function convert(source: string, to = "moons.md", tags = false) {
+	const notebook = path.join(folder, "moons.ipynb");
+	const file = path.join(folder, to);
+	await writeFile(notebook, source);
+	await importNotebook({ notebook, to: file, tags });
+	return readFile(file, "utf8");
+}
+
+it("lists the packages that the code imports, by the names they install with", () => {
+	const [cell] = only(
+		code("import os, numpy as np\nfrom sklearn.svm import SVC\nimport cv2"),
+	);
+	expect(cell?.packages).toEqual(["numpy", "scikit-learn", "opencv-python"]);
+	expect(cell?.notes).toEqual([]);
+});
+
+it("never guesses at a package it doesn't know", () => {
+	const [cell] = only(code("import helpers"));
+	expect(cell?.packages).toEqual([]);
+	expect(cell?.notes[0]).toContain("imports helpers");
+});
+
+it("moves pip install into packages, without a version Pyodide can't have", () => {
+	const cells = only(
+		code("%pip install -q numpy==1.26 'snowballstemmer>=2' -r more.txt"),
+		code("import numpy, snowballstemmer"),
+	);
+	expect(cells).toHaveLength(1);
+	expect(cells[0]?.packages).toEqual(["numpy", "snowballstemmer>=2"]);
+	expect(cells[0]?.notes).toEqual([]);
+});
+
+it("drops lines that only set Jupyter up", () => {
+	const [plot, timed] = only(
+		code("%matplotlib inline\n%load_ext autoreload\nx = 1"),
+		code(
+			"%%time\n%time y = 2",
+			print("CPU times: 1 ms\nWall time: 2 ms\nhi\n"),
+		),
+	);
+	expect(plot).toMatchObject({ code: "x = 1", only: undefined });
+	expect(timed).toMatchObject({
+		code: "y = 2",
+		only: undefined,
+		shown: [{ kind: "text", text: "hi\n" }],
+	});
+});
+
+it("knows what only Jupyter can run", () => {
+	for (const [source, name] of [
+		["!ls -l", "!ls -l"],
+		["%%bash\nls", "%%bash"],
+		["files = !ls", "!ls"],
+		["np.array?", "np.array?"],
+		["get_ipython().run_line_magic('ls', '')", "get_ipython()"],
+	] as const)
+		expect(only(code(source))[0]?.only, source).toBe(name);
+	for (const source of ["x = 7 % y", "x != y", "'50%'", "print('!')"])
+		expect(only(code(source))[0]?.only, source).toBeUndefined();
+});
+
+it("uses Callie's own display()", () => {
+	const cells = only(
+		code("from IPython.display import display\ndisplay(1)"),
+		code("from IPython.display import HTML, display\nHTML('')"),
+	);
+	expect(cells.map((cell) => cell.code)).toEqual([
+		"display(1)",
+		"from IPython.display import HTML\nHTML('')",
+	]);
+});
+
+it("keeps what each cell showed, the way a block would show it", () => {
+	const [loop, plot, table, model, error] = only(
+		code("a", print(["1\n", "2"]), print("\r3\n")),
+		code(
+			"b",
+			value({ "text/plain": "<Axes: xlabel='Days'>" }),
+			value({ "image/png": PNG, "text/plain": "<Figure size 640x480>" }),
+		),
+		code(
+			"c",
+			value({
+				"text/html":
+					'<div><style>td {}</style>\n<table border="1"><tr><td onclick="x()">Io</td></tr></table>\n</div>',
+				"text/plain": "    0\n0  Io",
+			}),
+		),
+		code(
+			"d",
+			value({
+				"text/html": "<label>LinearRegression</label><table></table>",
+				"text/plain": "LinearRegression()",
+			}),
+		),
+		code("e", { output_type: "error", ename: "KeyError", evalue: "'Io'" }),
+	);
+	expect(loop?.shown).toEqual([{ kind: "text", text: "1\n3\n" }]);
+	expect(plot?.shown).toMatchObject([
+		{ kind: "figure", picture: { type: "png", width: 1, height: 1 } },
+	]);
+	expect(table?.shown).toEqual([
+		{
+			kind: "html",
+			html: "<table><tbody><tr><td>Io</td></tr></tbody></table>",
+		},
+	]);
+	expect(model?.shown).toEqual([{ kind: "text", text: "LinearRegression()" }]);
+	expect(error?.shown).toEqual([{ kind: "text", text: "KeyError: 'Io'" }]);
+	expect(error?.notes[0]).toContain("ends with an error");
+});
+
+it("says when it can't read a notebook", () => {
+	for (const source of ["{", "null", "[]", '{"nbformat": 3, "cells": []}'])
+		expect(() => readNotebook("a.ipynb", source)).toThrow("callie can read");
+	const metadata = { kernelspec: { language: "R" } };
+	expect(() => readNotebook("a.ipynb", book([], { metadata }))).toThrow(
+		"is written in R",
+	);
+});
+
+const MOONS = book([
+	{ cell_type: "raw", source: "---\ntitle: Moons\n---" },
+	words("# Moons\n\n![Io](attachment:io.png) `a < b`\n\n$$T^2$$", {
+		attachments: { "io.png": { "image/png": PNG } },
+	}),
+	code("import numpy as np\ndays = np.array([1.769])"),
+	code(
+		"print('```')\ndays < 2",
+		print("```\n"),
+		value({ "text/plain": "array([ True])" }),
+	),
+	code("!ls", print("moons.ipynb\n")),
+	code("days.plot()", value({ "image/png": PNG })),
+]);
+
+it("writes Markdown that callie save reads the same way", async () => {
+	const text = await convert(MOONS);
+	expect(text).toContain("---\ntitle: Moons\n---\n\n# Moons");
+	expect(text).toContain("![Io](moons-figures/moons-figure-1.png)");
+	expect(text).toContain("```python\n!ls\n```\n\n```text\nmoons.ipynb\n```");
+	const blocks = readBlocks("moons.md", text);
+	expect(
+		blocks.map(({ code, attributes, saved }) => [code, attributes, saved]),
+	).toEqual([
+		[
+			"import numpy as np\ndays = np.array([1.769])",
+			[
+				["session", "moons"],
+				["packages", "numpy"],
+			],
+			[],
+		],
+		[
+			"print('```')\ndays < 2",
+			[["session", "moons"]],
+			[{ kind: "text", text: "```\narray([ True])" }],
+		],
+		[
+			"days.plot()",
+			[["session", "moons"]],
+			[
+				{
+					kind: "figure",
+					light: "moons-figures/moons-figure-2.png",
+					dark: undefined,
+					alt: "",
+					width: "1",
+					height: "1",
+				},
+			],
+		],
+	]);
+	expect((await readdir(path.join(folder, "moons-figures"))).sort()).toEqual([
+		"moons-figure-1.png",
+		"moons-figure-2.png",
+	]);
+	const lines = text.split("\n");
+	const at = (start: string) =>
+		lines.findIndex((line) => line.startsWith(start)) + 1;
+	const file = path.relative(process.cwd(), path.join(folder, "moons.md"));
+	expect(said[0]).toBe(
+		`${file}:${at("!ls") - 1}: !ls only works in Jupyter, so this is an ordinary code block.`,
+	);
+	expect(said[1]).toContain(`${file}:${at("<img")}: this figure has no`);
+	expect(said[2]).toContain("with 3 blocks and 2 pictures.");
+});
+
+it("writes tags and pages with the same blocks", async () => {
+	const plain = readBlocks("moons.md", await convert(MOONS));
+	const facts = (name: string, text: string) =>
+		readBlocks(name, text).map(({ code, attributes, saved }) => ({
+			code,
+			attributes,
+			saved,
+		}));
+	const wanted = plain.map(({ code, attributes, saved }) => ({
+		code,
+		attributes,
+		saved,
+	}));
+	const tags = await convert(MOONS, "tags.md", true);
+	expect(tags).toContain('<callie-py session="moons" packages="numpy">\n\n```');
+	expect(facts("tags.md", tags)).toEqual(wanted);
+	const page = await convert(MOONS, "moons.html");
+	expect(facts("moons.html", page)).toEqual(wanted);
+	expect(page).toContain("<title>Moons</title>");
+	expect(page).toContain('display="block"');
+	expect(page).toContain("days &lt; 2");
+});
+
+it("never replaces a file", async () => {
+	await convert(MOONS);
+	await expect(convert(MOONS)).rejects.toThrow("is already there");
+	const picture = path.join(folder, "moons-figures/moons-figure-2.png");
+	await writeFile(picture, "mine");
+	await expect(convert(MOONS, "b.md")).rejects.toThrow("is already there");
+	expect(await readFile(picture, "utf8")).toBe("mine");
+	expect(await readdir(folder)).not.toContain("b.md");
+});

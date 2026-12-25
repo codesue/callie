@@ -44,14 +44,14 @@ export interface SourceBlock {
 export const isMarkdown = (name: string) =>
 	/\.(md|mdx|markdown|mdown)$/i.test(name);
 
-const escapeText = (text: string) =>
+export const escapeText = (text: string) =>
 	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-const quote = (text: string) =>
+export const quote = (text: string) =>
 	text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
 /** The HTML for one saved output. MDX closes every tag, and reads braces as code. */
-function html(output: Output, mdx = false): string {
+export function html(output: Output, mdx = false): string {
 	const safe = (text: string) =>
 		mdx ? text.replaceAll("{", "&#123;").replaceAll("}", "&#125;") : text;
 	const end = mdx ? " />" : ">";
@@ -72,14 +72,17 @@ function html(output: Output, mdx = false): string {
 }
 
 /** The Markdown for one saved output, for under a code block. */
-function markdown(output: Output, mdx: boolean): string {
-	if (output.kind !== "text") return html(output, mdx);
-	const ticks = Math.max(
-		2,
-		...[...output.text.matchAll(/`+/g)].map(([run]) => run.length),
-	);
-	const fence = "`".repeat(ticks + 1);
-	return `${fence}output\n${output.text}\n${fence}`;
+export function markdown(output: Output, mdx = false): string {
+	return output.kind === "text"
+		? codeBlock("output", output.text)
+		: html(output, mdx);
+}
+
+/** A Markdown code block, with more backticks than any run of them in its text. */
+export function codeBlock(info: string, text: string): string {
+	const runs = [...text.matchAll(/`+/g)].map(([run]) => run.length);
+	const fence = "`".repeat(Math.max(2, ...runs) + 1);
+	return `${fence}${info}\n${text}\n${fence}`;
 }
 
 // ---------- HTML ----------
@@ -339,14 +342,16 @@ export function readBlocks(name: string, source: string): SourceBlock[] {
 		: readTags(source, source);
 }
 
-/** A block as HTML, for a page of its own. */
-export function blockTag({ attributes, code }: SourceBlock): string {
-	const written = attributes.map(
-		([name, value]) => ` ${name}="${quote(value)}"`,
+export function startTag(attributes: SourceBlock["attributes"]): string {
+	const written = attributes.map(([name, value]) =>
+		value ? ` ${name}="${quote(value)}"` : ` ${name}`,
 	);
-	return `<callie-py${written.join("")}><pre><code>
-${escapeText(code)}</code></pre></callie-py>`;
+	return `<callie-py${written.join("")}>`;
 }
+
+/** A block as HTML, for a page of its own. */
+export const blockTag = ({ attributes, code }: SourceBlock) =>
+	`${startTag(attributes)}<pre><code>\n${escapeText(code)}</code></pre></callie-py>`;
 
 /** The file's text with new outputs in some of its blocks. */
 export function writeBlocks(

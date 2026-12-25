@@ -98,6 +98,18 @@ The other way needs no change to Bartleby. A project runs its own script before 
 - **`--check` compares text exactly and figures by eye.** Up to 0.05% of a figure's pixels can differ, because Python can round differently after an update.
 - **What runs in Node is in `tools/`, not `dist/`.** People copy `dist/` to their sites, and readers shouldn't get a copy of the command.
 
+### Notebooks
+
+- **`callie import` writes `python run` code blocks, and HTML if you name an `.html` file.** Suzen picked Markdown first, because it's what blogs are written in. `--tags` is for sites without the plugin.
+- **The outputs come from the notebook, and nothing runs.** So importing is quick, needs no browser, and is safe with a notebook you haven't read. `callie save` runs it afterward.
+- **Every cell shares one session, because that's how the notebook ran.** Its name comes from the file's.
+- **It lists only packages that come with Pyodide, or that the notebook installs itself.** Any other name could be a file next to the notebook, or a stranger's package on PyPI with the same name. The command says what's missing instead.
+- **It drops the version of a package that comes with Pyodide.** Pyodide has one version of each, so a pinned one wouldn't install.
+- **Code that only Jupyter can run becomes an ordinary code block.** The other way is a Run button that always fails.
+- **`display()` works in every block.** Notebooks use it all the time, and otherwise each of those cells would need a rewrite.
+- **It never replaces a file, and has no option to.** You may have edited the last one.
+- **Formulas in an HTML page become MathML.** Browsers draw it without a script or a style sheet. In Markdown, formulas stay as they were, for your site to handle.
+
 ### How it's built
 
 - **The worker is inside `callie-pyodide.js` and starts from a `blob:` address.** Browsers don't start workers from another origin, so a separate file would break loading from a CDN. The cost is that a content security policy needs `worker-src blob:`.

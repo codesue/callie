@@ -26,7 +26,7 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 - `src/colors.ts` reads a block's colors for its figures.
 - `src/runtimes/types.ts` is the interface between a block and whatever runs its Python. `pyodide.ts` and `jupyter.ts` implement it.
 - `src/python/runner.py` runs a reader's code in both. It's plain Python with no dependencies.
-- `src/cli/` is the `callie` command. `source.ts` finds blocks in a file and writes their output, `browser.ts` runs them, and `save.ts` compares. It builds into `tools/`, which pages never load.
+- `src/cli/` is the `callie` command. `source.ts` finds blocks in a file and writes their output, `browser.ts` runs them, and `save.ts` compares. `notebook.ts` reads notebooks, and `import.ts` writes them as blocks. It builds into `tools/`, which pages never load.
 - `src/plugins/` has the remark plugin and the Astro integration, which also build into `tools/`. `test/astro/` is a small site that tests them. `src/fence.ts` reads the words after `python run` for them and for the command.
 - `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.
 - `site/index.md` is the project page, which Bartleby builds, and `site/head.html` goes in its head. `scripts/widgets/demo.html` is the demo on it, `site/demo.js` runs that, and `site/looks/` holds the looks it offers. Tests run the page's blocks, compare them with their saved output, and check that the HTML the demo shows works.

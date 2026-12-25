@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Browser, BrowserType, Page } from "@playwright/test";
 import type { CalliePy } from "../element.ts";
+import { plainHtml } from "./html.ts";
 import { Problem } from "./problem.ts";
 
 /** What a run showed. */
@@ -113,19 +114,23 @@ export async function runBlock(page: Page, index: number): Promise<Run> {
 		index,
 		longest: LONGEST_RUN,
 	});
+	const problems = problem ? [problem] : [];
 	const run: Run = {
-		shown: shown.map((item) =>
-			item.kind === "figure"
-				? {
-						kind: "figure",
-						png: Buffer.from(item.data, "base64"),
-						width: item.width,
-						height: item.height,
-					}
-				: item,
-		),
+		shown: shown.map((item) => {
+			if (item.kind === "figure") {
+				const { kind, data, width, height } = item;
+				return { kind, png: Buffer.from(data, "base64"), width, height };
+			}
+			if (item.kind === "text") return item;
+			const { html, others } = plainHtml(item.html);
+			if (others.length > 0)
+				problems.push(
+					`its HTML has <${others.join(">, <")}>, which callie doesn't save. Save it by hand, with data-keep on it.`,
+				);
+			return { kind: "html", html };
+		}),
 	};
-	if (problem) run.problem = problem;
+	if (problems.length > 0) run.problem = problems.join(" ");
 	return run;
 }
 
@@ -175,38 +180,6 @@ async function runInPage({
 	if (late)
 		return answer(`it was still running after ${longest / 1000} seconds.`);
 
-	const TAGS = new Set(
-		"A B BR CAPTION CODE COL COLGROUP DD DIV DL DT EM H1 H2 H3 H4 H5 H6 HR I LI OL P PRE S SMALL SPAN STRONG SUB SUP TABLE TBODY TD TFOOT TH THEAD TR U UL".split(
-			" ",
-		),
-	);
-	const unsafe = new Set<string>();
-	/** Copies the plain parts of some HTML, without its styles and scripts. */
-	const copy = (from: Node, to: Node): void => {
-		for (const child of from.childNodes) {
-			if (child instanceof Text)
-				to.appendChild(
-					new Text(
-						child.data.trim() || !child.data.includes("\n") ? child.data : "\n",
-					),
-				);
-			if (!(child instanceof Element) || /^(STYLE|SCRIPT)$/.test(child.tagName))
-				continue;
-			if (!TAGS.has(child.tagName)) {
-				unsafe.add(child.tagName.toLowerCase());
-				continue;
-			}
-			const made = document.createElement(child.tagName);
-			for (const name of ["colspan", "rowspan", "scope"])
-				if (child.hasAttribute(name))
-					made.setAttribute(name, child.getAttribute(name) ?? "");
-			const link = child.getAttribute("href");
-			if (link && /^https?:/.test(link)) made.setAttribute("href", link);
-			copy(child, made);
-			to.appendChild(made);
-		}
-	};
-
 	const problems: string[] = [];
 	const output = block.shadowRoot?.querySelector("[part~=output]");
 	const status = block.shadowRoot?.querySelector("[part~=status]")?.textContent;
@@ -227,28 +200,9 @@ async function runInPage({
 				width: Number(item.getAttribute("width")),
 				height: Number(item.getAttribute("height")),
 			});
-		else if (item instanceof HTMLIFrameElement) {
-			const { body } = new DOMParser().parseFromString(
-				item.srcdoc,
-				"text/html",
-			);
-			const clean = document.createElement("div");
-			copy(body, clean);
-			// pandas puts a <div> around its tables, and saved output gets its own.
-			const [only] = clean.children;
-			const wrapped =
-				only?.tagName === "DIV" && clean.children.length === 1 ? only : clean;
-			shown.push({
-				kind: "html",
-				// Markdown ends HTML at a blank line.
-				html: wrapped.innerHTML.replace(/\n\s*/g, "\n").trim(),
-			});
-		}
+		else if (item instanceof HTMLIFrameElement)
+			shown.push({ kind: "html", html: item.srcdoc.split("<body>")[1] ?? "" });
 	}
-	if (unsafe.size > 0)
-		problems.push(
-			`its HTML has <${[...unsafe].join(">, <")}>, which callie doesn't save. Save it by hand, with data-keep on it.`,
-		);
 	if (problems.length === 0 && status?.startsWith("Stopped"))
 		problems.push("it stopped before it finished.");
 	return answer(problems.join(" ") || undefined);
