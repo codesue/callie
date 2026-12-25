@@ -503,13 +503,13 @@ for (const [name, attributes, beside] of [
 
 test("one property changes the accent everywhere", async ({ page }) => {
 	await open(page, block("x = 'Io'"), {
-		head: "<style>callie-py { --callie-accent: #844c9e; }</style>",
+		head: "<style>callie-py { --callie-accent: #1f7a6c; }</style>",
 	});
 	expect(await computed(page, ".token-string", "color")).toBe(
 		"rgb(31, 122, 108)",
 	);
 	const { run } = parts(page);
-	expectColor((await painted(run))[0], tint([247, 246, 243], [132, 76, 158]));
+	expectColor((await painted(run))[0], tint([247, 246, 243], [31, 122, 108]));
 	expect(await contrast(run)).toBeGreaterThan(4.5);
 });
 
@@ -629,7 +629,7 @@ test("ignores other design systems' generic names", async ({ page }) => {
 		),
 	});
 	expect(await computed(page, ".token-string", "color")).toBe(
-		"rgb(31, 122, 108)",
+		"rgb(132, 76, 158)",
 	);
 	expect(await computed(page, ".block", "background-color")).toBe(
 		"rgb(247, 246, 243)",
