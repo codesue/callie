@@ -459,14 +459,14 @@ test("one property changes the accent everywhere", async ({ page }) => {
 });
 
 test("a message on the line doesn't get in Stop's way", async ({ page }) => {
-	await open(page, block("while True: pass"));
+	await open(page, block("while True: pass", 'session="s"'));
 	const { run, stop, status } = parts(page);
 	await run.click();
 	await expect(status).toHaveText("Running");
 	const message = await status.boundingBox();
 	if (!message) throw new Error("The message isn't on the page.");
 	await page.mouse.click(message.x + 90, message.y + message.height / 2);
-	await expect(status).toHaveText(/^Stopped/);
+	await expect(status).toHaveText(/^Stopped\. Python restarted/);
 	// A long message makes the line taller, and Run still covers all of it.
 	await page.setViewportSize({ width: 540, height: 700 });
 	const heights = await Promise.all(
