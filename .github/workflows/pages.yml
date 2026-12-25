@@ -1,10 +1,13 @@
-# Builds the project page and publishes it with GitHub Pages, when you push a
-# version tag such as v0.1.0, or when you run it from the Actions tab. It's
-# Bartleby's workflow, except that npm run site builds Callie too.
-# Before the first run, set Source to GitHub Actions under Settings, Pages, and add
-# a deployment tag rule for v* under Settings, Environments, github-pages. To run it
-# from a release branch, add a deployment branch rule for release/* there too.
-# To change these with the gh CLI instead:
+# Builds the project page and publishes it with GitHub Pages. It's Bartleby's
+# workflow, except that npm run site builds Callie too.
+# It runs when you push a version tag such as v0.1.0, or from the Actions tab.
+#
+# Before the first run, change these in the repository's Settings:
+# - Under Pages, set Source to GitHub Actions.
+# - Under Environments, open github-pages and add a deployment tag rule for v*.
+# - To run it from a release branch, also add a branch rule for release/* there.
+#
+# To change them with the gh CLI instead:
 # https://github.com/codesue/bartleby/blob/main/docs/github-pages.md
 name: Pages
 

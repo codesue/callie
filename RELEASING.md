@@ -14,20 +14,19 @@ To publish when you push a version tag, the project needs `.github/workflows/pub
 bartleby add github
 ```
 
-Then set up trusted publishing and approval. [Set up publishing to npm and PyPI](https://github.com/codesue/bartleby/blob/main/docs/publishing.md) has the steps.
+npm can't trust a workflow until the package exists, so we publish the first version to npm by hand. `bartleby release` prints the command. Pushing the tag still starts the workflow, and its npm job fails for that version.
 
-For 0.1.0 only, three things differ from the steps below:
+For 0.1.0 only, take out the text that says Callie isn't on npm. Do it after you set the version, and commit it with the release:
 
-- After you set the version, take out the text that says Callie isn't on npm. Commit it with the release:
+```sh
+git apply first-release.patch
+git rm --quiet first-release.patch
+git add README.md docs/writing.md site/index.md
+```
 
-  ```sh
-  git apply first-release.patch
-  git rm --quiet first-release.patch
-  git add README.md docs/writing.md site/index.md
-  ```
+## After the first release
 
-- Publish by hand with `npm publish --access public`, because npm can only trust a workflow for a package it already has.
-- The Publish workflow fails when you push the tag, for the same reason. Ignore that run.
+Before the next release, set up trusted publishing and approval for npm. [Set up publishing to npm and PyPI](https://github.com/codesue/bartleby/blob/main/docs/publishing.md#set-up-npm) has the steps.
 
 ## Check by hand
 

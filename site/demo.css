@@ -17,12 +17,8 @@
 		"write write" / minmax(0, 17rem) minmax(0, 1fr);
 }
 
-/* Bartleby styles captions only under wide figures. */
+/* Bartleby centers only a wide figure's caption. Here, both line up. */
 figcaption {
-	margin-block-start: var(--space-3);
-	font-size: var(--text-small);
-	font-style: italic;
-	color: var(--ink-muted);
 	text-align: center;
 	text-wrap: balance;
 }

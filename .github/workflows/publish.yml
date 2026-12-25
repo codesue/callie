@@ -1,7 +1,9 @@
 # Publishes a release when you push a version tag such as v0.1.0. Trusted
 # publishing signs in, so no token is stored in the repository or in GitHub.
 # npm: the release is staged, and stays private until you approve it on npm.
-# Before the first release, set up trusted publishing and approval:
+# npm can't trust a workflow until the package exists, so publish the first
+# version by hand. This workflow's npm job fails for that version.
+# After the first release, set up trusted publishing and approval:
 # https://github.com/codesue/bartleby/blob/main/docs/publishing.md
 name: Publish
 
