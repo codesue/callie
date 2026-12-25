@@ -10,13 +10,14 @@ import { TORCH_WHEEL, torchWheel } from "./torch-wheel.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const site = path.join(root, "_site");
 
-// Bartleby leaves files from earlier builds, so start over.
+// Bartleby lists files from earlier builds but doesn't delete them, so start over.
 await rm(site, { recursive: true, force: true });
 execFileSync("npx", ["bartleby", "build", "site"], {
 	cwd: root,
 	stdio: "inherit",
 });
-// Markdown would end the demo at the first blank line in its code.
+// The demo isn't in site/index.md, because markdownlint reads its Python comments
+// as headings.
 const page = path.join(site, "index.html");
 const demo = await readFile(
 	path.join(root, "scripts/widgets/demo.html"),

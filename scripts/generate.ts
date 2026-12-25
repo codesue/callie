@@ -30,6 +30,7 @@ const TOKENS = [
 	"space-4",
 	"radius-sm",
 	"radius-md",
+	"control-size",
 ] as const;
 
 /** Reads the values Callie uses from the installed bartleby.css. */
@@ -47,12 +48,6 @@ export async function bartlebyTokens(): Promise<Record<string, string>> {
 		if (!value) throw new Error(`bartleby.css has no --${name}.`);
 		values[name] = value.replace(/\s+/g, " ").trim();
 	}
-	// The height comes from a rule, not a token.
-	const height = /button,\s*\.button\s*\{[^}]*min-block-size:\s*([^;]+);/.exec(
-		css,
-	)?.[1];
-	if (!height) throw new Error("bartleby.css sets no button height.");
-	values["control-size"] = height;
 	return values;
 }
 

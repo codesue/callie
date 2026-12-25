@@ -4,12 +4,6 @@ Trying a Python example usually means leaving the page, setting up Python, and p
 
 They can change the code and run it again, right on your page. It runs in their browser, so they have nothing to install and you have no server to set up.
 
-<!-- The blocks load Callie from here. Bartleby has no setting for the page's head. -->
-
-<link rel="stylesheet" href="demo.css">
-<script type="module" src="callie/callie.js"></script>
-<script type="module" src="demo.js"></script>
-
 <figure>
 <callie-py label="Orbits">
 
