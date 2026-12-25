@@ -1,0 +1,275 @@
+/*
+ * The demo and the list of guides on Callie's page, built like the demo on
+ * Bartleby's. Everything else comes from bartleby.css.
+ */
+
+.frame {
+	overflow: hidden;
+	border: var(--border);
+	border-radius: var(--radius-lg);
+}
+
+/* Without JavaScript, there are no controls, only the three blocks in a row. */
+.frame:has(.controls:not([hidden])) {
+	display: grid;
+	grid-template:
+		"controls stage"
+		"write write" / minmax(0, 17rem) minmax(0, 1fr);
+}
+
+/* ---------- The controls ---------- */
+
+.controls {
+	grid-area: controls;
+	display: grid;
+	gap: var(--space-5);
+	align-content: start;
+	padding: var(--space-5);
+	border-inline-end: var(--border);
+}
+
+#demo [hidden] {
+	display: none;
+}
+
+.controls fieldset {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.controls legend {
+	padding: 0;
+	margin-block-end: var(--space-2);
+	font-size: var(--text-small);
+	color: var(--ink-muted);
+}
+
+.controls p {
+	margin-block-start: calc(var(--space-3) * -1);
+}
+
+/* Each radio button covers its label, which shows its focus ring. */
+.controls label {
+	position: relative;
+	cursor: pointer;
+}
+
+.controls input {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	opacity: 0;
+	cursor: inherit;
+}
+
+.controls .tabs {
+	display: flex;
+	gap: var(--space-5);
+	border-block-end: var(--border);
+}
+
+.tabs label {
+	margin-block-end: -1px;
+	padding-block: var(--space-1) var(--space-2);
+	font-family: var(--font-mono);
+	border-block-end: 1px solid transparent;
+}
+
+.looks label {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-inline: calc(var(--space-3) * -1);
+	padding: var(--space-2) var(--space-3);
+	font-size: 1rem;
+	color: var(--ink);
+	border-radius: var(--radius-md);
+}
+
+.looks small {
+	color: var(--ink-muted);
+}
+
+.accents label {
+	display: inline-block;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	margin-inline-end: var(--space-2);
+	background: var(--accent-soft);
+	border-radius: 22%;
+}
+
+.themes label {
+	display: inline-block;
+	padding: var(--space-1) var(--space-3);
+	border-radius: var(--radius-md);
+}
+
+.tabs label:has(:checked) {
+	color: var(--ink);
+	border-color: var(--ink);
+}
+
+.looks label:has(:checked) {
+	background: var(--surface);
+}
+
+.themes label:has(:checked) {
+	color: var(--ink);
+	background: var(--surface);
+}
+
+.accents label:has(:checked) {
+	outline: 1.5px solid var(--ink);
+	outline-offset: 3px;
+}
+
+.controls label:has(:focus-visible) {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+.accents label:has(:focus-visible) {
+	outline: 2px solid var(--ink);
+	outline-offset: 5px;
+}
+
+.accents:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+}
+
+.accents:disabled label {
+	cursor: inherit;
+	outline: 0;
+}
+
+/* ---------- The block, and what you'd write ---------- */
+
+.stage {
+	grid-area: stage;
+	padding: var(--space-5);
+	color: var(--ink);
+	background: var(--paper);
+}
+
+.stage[data-theme="light"] {
+	color-scheme: light;
+}
+
+.stage[data-theme="dark"] {
+	color-scheme: dark;
+}
+
+.stage callie-py {
+	--callie-margin: 0;
+}
+
+.stage callie-py + callie-py {
+	margin-block-start: var(--space-5);
+}
+
+.frame:has(.controls:not([hidden])) .stage callie-py {
+	margin-block-start: 0;
+}
+
+.write {
+	grid-area: write;
+	position: relative;
+	border-block-start: var(--border);
+}
+
+.write pre {
+	padding: var(--space-5);
+	font-size: 0.8125rem;
+	line-height: 1.65;
+	border: 0;
+	border-radius: 0;
+}
+
+.write pre:focus-visible {
+	outline-offset: -2px;
+}
+
+/* A line that's new since the last choice glows for a moment. */
+.write .new {
+	animation: glow 1.6s ease-out;
+}
+
+@keyframes glow {
+	from {
+		background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+	}
+}
+
+#copy {
+	position: absolute;
+	inset-block-start: var(--space-2);
+	inset-inline-end: var(--space-2);
+	font-size: var(--text-small);
+	color: var(--ink-muted);
+	background: var(--surface);
+	border: 0;
+}
+
+#copy:hover {
+	color: var(--ink);
+	text-decoration: underline;
+}
+
+@media (max-width: 52rem) {
+	.frame:has(.controls:not([hidden])) {
+		grid-template: "controls" "stage" "write" / minmax(0, 1fr);
+	}
+
+	.controls {
+		border-inline-end: 0;
+		border-block-end: var(--border);
+	}
+}
+
+@media (max-width: 36rem) {
+	.controls,
+	.stage,
+	.write pre {
+		padding: var(--space-4);
+	}
+
+	/* Copy sits above the HTML here, not beside it. */
+	.write pre {
+		padding-block-start: var(--space-7);
+	}
+}
+
+/* ---------- Install ---------- */
+
+.guides {
+	display: grid;
+	gap: var(--space-4);
+	margin-block-start: var(--space-6);
+	padding: 0;
+	list-style: none;
+}
+
+.guides li {
+	display: grid;
+	grid-template-columns: 7rem minmax(0, 1fr);
+	gap: var(--space-4);
+}
+
+.guides span {
+	color: var(--ink-muted);
+}
+
+/* ---------- Without JavaScript ---------- */
+
+/* Saved output has no panel, only a rule beside it. */
+callie-py:not(:defined) > pre[slot="output"] {
+	padding-block: 0;
+	background: none;
+	border-width: 0 0 0 1px;
+	border-radius: 0;
+}

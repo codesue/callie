@@ -1,8 +1,8 @@
-// Builds the project page into _site/ with Bartleby, then adds Callie's own
-// files and the PyTorch wheel, which this repo doesn't keep a copy of.
+// Builds the project page into _site/ with Bartleby, then adds the demo, Callie's
+// own files, and the PyTorch wheel, which this repo doesn't keep a copy of.
 
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { TORCH_WHEEL, torchWheel } from "./torch-wheel.ts";
@@ -16,6 +16,17 @@ execFileSync("npx", ["bartleby", "build", "site"], {
 	cwd: root,
 	stdio: "inherit",
 });
+// Markdown would end the demo at the first blank line in its code.
+const page = path.join(site, "index.html");
+const demo = await readFile(
+	path.join(root, "scripts/widgets/demo.html"),
+	"utf8",
+);
+const marker = '<div class="wide" data-widget="demo"></div>';
+const [before, after] = (await readFile(page, "utf8")).split(marker);
+if (after === undefined) throw new Error(`site/index.md has no ${marker}`);
+await writeFile(page, before + demo.trimEnd() + after);
+
 await cp(path.join(root, "dist"), path.join(site, "callie"), {
 	recursive: true,
 });

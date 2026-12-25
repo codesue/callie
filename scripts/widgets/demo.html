@@ -1,0 +1,108 @@
+<figure class="wide" id="demo">
+<div class="frame">
+<div class="controls" hidden>
+<fieldset class="tabs">
+<legend class="visually-hidden">Example</legend>
+<label><input type="radio" name="example" value="text" checked>text</label>
+<label><input type="radio" name="example" value="figure">figure</label>
+<label><input type="radio" name="example" value="pytorch">PyTorch</label>
+</fieldset>
+<p class="small muted" id="size" aria-live="polite"></p>
+<fieldset class="looks">
+<legend>Look</legend>
+<label><input type="radio" name="look" value="" checked>Default<small></small></label>
+<label><input type="radio" name="look" value="docs">Docs<small></small></label>
+<label><input type="radio" name="look" value="jupiter">Jupiter<small></small></label>
+<label><input type="radio" name="look" value="bare">Bare<small></small></label>
+</fieldset>
+<fieldset class="accents">
+<legend>Accent</legend>
+<label data-accent="blue"><input type="radio" name="accent" value="blue" aria-label="Blue"></label>
+<label data-accent="coral"><input type="radio" name="accent" value="coral" aria-label="Coral"></label>
+<label data-accent="moss"><input type="radio" name="accent" value="moss" aria-label="Moss"></label>
+<label data-accent="teal"><input type="radio" name="accent" value="teal" aria-label="Teal" checked></label>
+<label data-accent="plum"><input type="radio" name="accent" value="plum" aria-label="Plum"></label>
+</fieldset>
+<fieldset class="themes">
+<legend>Theme</legend>
+<label><input type="radio" name="theme" value="" checked>Auto</label>
+<label><input type="radio" name="theme" value="light">Day</label>
+<label><input type="radio" name="theme" value="dark">Night</label>
+</fieldset>
+</div>
+<div class="stage">
+<callie-py label="Galileo's notes" id="example-text">
+<pre><code>from math import sin, tau
+
+# Days for one orbit, and distance in Jupiter widths
+moons = {
+    "I": (1.769, 3.0),
+    "E": (3.551, 4.7),
+    "G": (7.155, 7.5),
+    "C": (16.689, 13.2),
+}
+for night in range(1, 9):
+    sky = list("O".center(29))
+    for name, (days, far) in moons.items():
+        sky[14 + round(far * sin(tau * night / days))] = name
+    print("".join(sky).rstrip())</code></pre>
+<pre slot="output"><samp>             IO    CG
+            E O I    G C
+          EI  O   G       C
+           G  O  E         C
+       G   I  O  E         C
+        G E   O I       C
+             GO     C
+              I C  G</samp></pre>
+</callie-py>
+<callie-py label="What Galileo saw" id="example-figure" packages="numpy matplotlib">
+<pre><code>import matplotlib.pyplot as plt
+import numpy as np
+
+# Days for one orbit, and distance in Jupiter radii
+moons = {
+    "Io": (1.769, 5.9, "#f2a600"),
+    "Europa": (3.551, 9.4, "#257de0"),
+    "Ganymede": (7.155, 15, "#00b894"),
+    "Callisto": (16.689, 26.3, "#ec4647"),
+}
+nights = np.linspace(0, 20, 1000)
+
+plt.figure(figsize=(7, 3.5))
+for name, (days, distance, color) in moons.items():
+    swing = distance * np.sin(2 * np.pi * nights / days)
+    plt.plot(nights, swing, color=color, label=name)
+plt.axhspan(-1, 1, color="black")  # Jupiter
+plt.xlabel("Night")
+plt.ylabel("Jupiter radii")
+plt.legend(ncols=4, loc="lower center", bbox_to_anchor=(0.5, 1))</code></pre>
+<img slot="output" src="images/galileo.png" width="621" height="365" alt="Four waves over 20 nights, one for each moon, all crossing Jupiter in the middle. Io swings six radii out and is back in under two days. Callisto swings 26 radii out and takes almost 17.">
+</callie-py>
+<callie-py label="Learning Kepler's third law" id="example-pytorch" packages="wheels/torch-2.13.0+pyodide314.0.2.r7-cp314-cp314-pyemscripten_2026_0_wasm32.whl">
+<pre><code>import torch
+
+# Days for one orbit, and distance in Jupiter radii
+days = torch.tensor([1.769, 3.551, 7.155, 16.689]).log()
+distance = torch.tensor([5.9, 9.4, 15.0, 26.3]).log()
+
+power = torch.zeros(1, requires_grad=True)
+start = torch.zeros(1, requires_grad=True)
+optimizer = torch.optim.SGD([power, start], lr=0.1)
+
+for step in range(1000):
+    optimizer.zero_grad()
+    loss = ((power * days + start - distance) ** 2).mean()
+    loss.backward()
+    optimizer.step()
+
+print(f"distance ∝ days to the power {power.item():.3f}")</code></pre>
+<pre slot="output"><samp>distance ∝ days to the power 0.666</samp></pre>
+</callie-py>
+</div>
+<section class="write" aria-label="What you'd write" hidden>
+<pre tabindex="0"><code id="written"></code></pre>
+<button type="button" id="copy">Copy</button>
+</section>
+</div>
+<figcaption>This isn't a simulation. The block runs, and so will the HTML you copy.</figcaption>
+</figure>
