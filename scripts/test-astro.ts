@@ -95,9 +95,13 @@ const TYPES: Record<string, string> = {
 	".svg": "image/svg+xml",
 };
 
+/** The folder that test/astro/astro.config.ts puts the site in. */
+const BASE = "/moons/";
+
 async function serve(folder: string) {
 	const server = createServer(async (request, response) => {
-		const { pathname } = new URL(request.url ?? "/", "http://localhost");
+		const { pathname: asked } = new URL(request.url ?? "/", "http://localhost");
+		const pathname = asked.startsWith(BASE) ? asked.slice(BASE.length - 1) : "";
 		const name = pathname.endsWith("/") ? `${pathname}index.html` : pathname;
 		try {
 			const body = await readFile(path.join(folder, name));
@@ -115,7 +119,7 @@ async function serve(folder: string) {
 
 async function tryPages(browser: Browser, processor: string): Promise<void> {
 	const server = await serve(path.join(site, processor));
-	const home = `http://localhost:${(server.address() as AddressInfo).port}/`;
+	const home = `http://localhost:${(server.address() as AddressInfo).port}${BASE}`;
 	try {
 		// Without JavaScript, the code and its saved output are there to read.
 		const quiet = await browser.newContext({ javaScriptEnabled: false });
@@ -126,10 +130,11 @@ async function tryPages(browser: Browser, processor: string): Promise<void> {
 			await still.locator("callie-py samp").allInnerTexts(),
 			["21.0", "\"a\" -- <b> {'Io': 1.769}"],
 		);
+		const width = (image: HTMLImageElement) => image.naturalWidth;
 		check(
-			`${processor}: the figure without JavaScript`,
-			await still.getByAltText("A square").isVisible(),
-			true,
+			`${processor}: the width of the figure's file without JavaScript`,
+			await still.getByAltText("A square").evaluate(width),
+			30,
 		);
 		await still.goto(`${home}awkward/`);
 		check(
@@ -188,9 +193,9 @@ async function tryPages(browser: Browser, processor: string): Promise<void> {
 			"{1: '<b>'}",
 		);
 		check(
-			`${processor}: the figure in MDX`,
-			await page.getByAltText("A square").isVisible(),
-			true,
+			`${processor}: the width of the figure's file in MDX`,
+			await page.getByAltText("A square").evaluate(width),
+			30,
 		);
 		await context.close();
 
@@ -210,10 +215,23 @@ async function tryPages(browser: Browser, processor: string): Promise<void> {
 				env: { ...process.env, NODE_PATH: path.join(root, "node_modules") },
 			},
 		).catch((error) => error);
+		const said =
+			"src/pages/mdx.mdx:6: out of date. It doesn't show a figure at the end now.";
+		check(`${processor}: callie save on the page`, stdout.split("\n")[0], said);
+		const built = await run(
+			"npx",
+			`callie save --check src/pages/mdx.mdx --page ${processor}/mdx/index.html`.split(
+				" ",
+			),
+			{
+				cwd: site,
+				env: { ...process.env, NODE_PATH: path.join(root, "node_modules") },
+			},
+		).catch((error) => error);
 		check(
-			`${processor}: callie save on the page`,
-			stdout.split("\n")[0],
-			"src/pages/mdx.mdx:6: out of date. It doesn't show a figure at the end now.",
+			`${processor}: callie save on the built file`,
+			built.stdout.split("\n")[0],
+			said,
 		);
 	} finally {
 		server.close();

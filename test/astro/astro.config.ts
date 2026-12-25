@@ -8,6 +8,8 @@ import { defineConfig } from "astro/config";
 const processor = process.env.PROCESSOR === "remark" ? unified() : satteri();
 
 export default defineConfig({
+	// Like a project's site on GitHub Pages, which isn't at the top of its host.
+	base: "/moons",
 	markdown: { processor },
 	integrations: [callie(), mdx()],
 });

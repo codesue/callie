@@ -51,8 +51,37 @@ const element = (
 	data: { hName: name, hProperties: properties, ...content.data },
 });
 
-function savedOutput(node: Node): Node {
-	if (node.type !== "code") return node;
+/** Puts a site's base in front of an address that starts at the top, unless it's there. */
+const withBase = (address: string, base: string) =>
+	/^\/(?!\/)/.test(address) && !`${address}/`.startsWith(`${base}/`)
+		? base + address
+		: address;
+
+/**
+ * A saved figure whose addresses have the site's base. A site can live in a
+ * folder of its host, and callie save doesn't know its name.
+ */
+function moveFigure(node: Node, base: string): Node {
+	const moved = { ...node };
+	if (node.type === "html")
+		moved.value = (node.value ?? "").replace(
+			/(\s(?:src|srcset)=)(["']?)(\/[^"'\s>]*)/g,
+			(_, name, quote, address) => name + quote + withBase(address, base),
+		);
+	if (Array.isArray(node.attributes))
+		moved.attributes = node.attributes.map((attribute) =>
+			/^src(?:[sS]et)?$/.test(attribute.name) &&
+			typeof attribute.value === "string"
+				? { ...attribute, value: withBase(attribute.value, base) }
+				: attribute,
+		);
+	if (node.children)
+		moved.children = node.children.map((child) => moveFigure(child, base));
+	return moved;
+}
+
+function savedOutput(node: Node, base: string): Node {
+	if (node.type !== "code") return base ? moveFigure(node, base) : node;
 	const value = node.value ?? "";
 	// Callie drops the first line break, so text that starts with one gets two.
 	const text = value.startsWith("\n") ? `\n${value}` : value;
@@ -72,11 +101,13 @@ function savedOutput(node: Node): Node {
 
 /**
  * The block that starts at this place among some nodes, and the saved outputs
- * that go in it. Undefined if there's no block here.
+ * that go in it. Undefined if there's no block here. `base` is the folder of
+ * its host that the site is in, such as /blog/.
  */
 export function blockAt(
 	nodes: readonly Node[],
 	index: number,
+	base = "/",
 ): { block: Node; outputs: Node[] } | undefined {
 	const node = nodes[index];
 	if (node?.type !== "code") return undefined;
@@ -100,7 +131,10 @@ export function blockAt(
 	);
 	const code: Node = { type: "code", lang: "python", value: node.value ?? "" };
 	const block = element("callie-py", properties, {
-		children: [code, ...outputs.map(savedOutput)],
+		children: [
+			code,
+			...outputs.map((node) => savedOutput(node, base.replace(/\/$/, ""))),
+		],
 	});
 	return { block, outputs };
 }

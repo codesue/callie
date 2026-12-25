@@ -1,8 +1,9 @@
 // Serves a site's folder to the browser that runs its blocks.
 
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,8 +23,10 @@ const TYPES: Record<string, string> = {
 export const PUBLIC = ["public", "static"];
 
 /** Whether a file is in a folder, at any depth. */
-const isIn = (folder: string, file: string) =>
-	!path.relative(folder, path.resolve(file)).startsWith("..");
+export function isIn(folder: string, file: string): boolean {
+	const name = path.relative(folder, path.resolve(file));
+	return name.split(path.sep)[0] !== ".." && !path.isAbsolute(name);
+}
 
 /** Where an address that starts at the top of a site can lead: its source, then the built one. */
 export const topsOf = (source: string, root: string) =>
@@ -45,21 +48,60 @@ export function addressFrom(
 	return names.split(path.sep).map(encodeURIComponent).join("/");
 }
 
-/** The top folder of the site that a built page is in, which has the files it loads. */
-export async function rootOf(page: string): Promise<string> {
+/** An address's own characters, or the address as it is if it's not a good one. */
+export function decode(address: string): string {
+	try {
+		return decodeURIComponent(address);
+	} catch {
+		return address;
+	}
+}
+
+const isFile = (file: string) =>
+	stat(file).then(
+		(found) => found.isFile(),
+		() => false,
+	);
+
+export interface Site {
+	/** The site's top folder, which has the files its pages load. */
+	root: string;
+	/** What its addresses start with. A project's site on GitHub Pages has /NAME/. */
+	base: string;
+}
+
+/** The site that a built page is in, from the files that it loads. */
+export async function siteOf(page: string): Promise<Site> {
 	const folder = path.dirname(path.resolve(page));
 	const html = await readFile(page, "utf8");
 	const names = [
 		...html.matchAll(/\s(?:src|href)=["']?\/([^"'\s>/?#][^"'\s>?#]*\.\w+)/gi),
 	]
-		.map(([, name = ""]) => decodeURIComponent(name))
+		.map(([, name = ""]) => decode(name))
 		.filter((name) => !/\.html?$/i.test(name));
-	for (let top = folder; ; top = path.dirname(top)) {
-		for (const name of names)
-			if (await readFile(path.join(top, name)).catch(() => undefined))
-				return top;
-		if (top === path.dirname(top)) return folder;
+	// The page's code can read the whole site, so this never goes above the folder
+	// that has the command, or up to somebody's whole home or disk.
+	const limits = isIn(process.cwd(), folder)
+		? [process.cwd()]
+		: [path.dirname(homedir()), homedir(), path.parse(folder).root];
+	const tops = [folder];
+	for (let top = folder; !limits.includes(top); ) {
+		top = path.dirname(top);
+		if (top === process.cwd() || !limits.includes(top)) tops.push(top);
 	}
+	const deepest = Math.max(0, ...names.map((name) => name.split("/").length));
+	for (let skipped = 0; skipped < deepest; skipped++)
+		for (const top of tops)
+			for (const name of names) {
+				const parts = name.split("/");
+				const rest = parts.slice(skipped).join("/");
+				if (rest && (await isFile(path.join(top, rest))))
+					return {
+						root: top,
+						base: ["", ...parts.slice(0, skipped), ""].join("/"),
+					};
+			}
+	return { root: folder, base: "/" };
 }
 
 /** The files a page loads, next to the folder that has the command. */
@@ -74,11 +116,15 @@ export interface Server {
 	close(): void;
 }
 
-export async function serve(root: string): Promise<Server> {
+/** Whether a name leads to a hidden file, such as .env or anything in .git. */
+const isHidden = (name: string) => /(?:^|[\\/])\./.test(name);
+
+export async function serve({ root, base }: Site): Promise<Server> {
 	const pages = new Map<string, string>();
 	const server = createServer(async (request, response) => {
-		const { pathname } = new URL(request.url ?? "/", "http://localhost");
-		const name = path.posix.normalize(decodeURIComponent(pathname));
+		const [address = "/"] = (request.url ?? "/").split(/[?#]/, 1);
+		const asked = path.posix.normalize(`/${decode(address)}`);
+		const name = asked.startsWith(base) ? asked.slice(base.length - 1) : asked;
 		const page = pages.get(name);
 		if (page !== undefined) {
 			response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -89,7 +135,8 @@ export async function serve(root: string): Promise<Server> {
 		const files = name.startsWith(CALLIE)
 			? [path.join(callie, name.slice(CALLIE.length))]
 			: ["", ...PUBLIC].map((folder) => path.join(root, folder, full));
-		for (const file of files) {
+		// Code in a page can read what's here, and hidden files hold passwords.
+		for (const file of isHidden(full) ? [] : files) {
 			const body = await readFile(file).catch(() => undefined);
 			if (!body) continue;
 			const type = TYPES[path.extname(file)] ?? "application/octet-stream";
@@ -106,8 +153,10 @@ export async function serve(root: string): Promise<Server> {
 	const { port } = server.address() as AddressInfo;
 	const nameOf = (file: string) =>
 		`/${path.relative(root, file).split(path.sep).join("/")}`;
+	const encode = (name: string) => name.split("/").map(encodeURIComponent);
 	return {
-		address: (file) => `http://127.0.0.1:${port}${encodeURI(nameOf(file))}`,
+		address: (file) =>
+			`http://127.0.0.1:${port}${base.slice(0, -1)}${encode(nameOf(file)).join("/")}`,
 		stand: (file, html) => pages.set(nameOf(file), html),
 		close: () => {
 			server.closeAllConnections();

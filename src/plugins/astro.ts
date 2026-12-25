@@ -12,7 +12,7 @@ interface Processor {
 
 /** The parts of Astro's setup hook that this uses. */
 interface Setup {
-	config: { markdown: { processor?: unknown } };
+	config: { base: string; markdown: { processor?: unknown } };
 	updateConfig(change: { markdown: { remarkPlugins: never[] } }): unknown;
 	injectScript(stage: "page", code: string): void;
 }
@@ -26,13 +26,13 @@ interface Context {
 	replaceNode(node: Node, by: Node): void;
 }
 
-const callieSatteri = {
+const callieSatteri = (base: string) => ({
 	name: "callie",
 	code(node: Node, context: Context) {
 		const nodes = context.parent(node)?.children ?? [];
 		let found: ReturnType<typeof blockAt>;
 		try {
-			found = blockAt(nodes, context.indexOf(node) ?? -1);
+			found = blockAt(nodes, context.indexOf(node) ?? -1, base);
 		} catch (error) {
 			if (error instanceof FenceProblem && context.fileURL)
 				error.message = `${decodeURIComponent(context.fileURL.pathname)}: ${error.message}`;
@@ -42,7 +42,7 @@ const callieSatteri = {
 		for (const output of found.outputs) context.removeNode(output);
 		context.replaceNode(node, found.block);
 	},
-};
+});
 
 // Pages with no block get only this line. Astro's page-load event fires after
 // a view transition brings in another page.
@@ -60,15 +60,14 @@ export default function callie(): {
 		name: "@codesue/callie",
 		hooks: {
 			"astro:config:setup": ({ config, updateConfig, injectScript }) => {
+				const { base } = config;
+				const remark = [callieRemark, { base }];
 				const processor = config.markdown.processor as Processor | undefined;
 				if (processor?.options?.mdastPlugins)
-					processor.options.mdastPlugins.push(callieSatteri);
+					processor.options.mdastPlugins.push(callieSatteri(base));
 				else if (processor?.options?.remarkPlugins)
-					processor.options.remarkPlugins.push(callieRemark);
-				else
-					updateConfig({
-						markdown: { remarkPlugins: [callieRemark as never] },
-					});
+					processor.options.remarkPlugins.push(remark);
+				else updateConfig({ markdown: { remarkPlugins: [remark as never] } });
 				injectScript("page", LOAD);
 			},
 		},

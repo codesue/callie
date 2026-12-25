@@ -106,7 +106,8 @@ export function html(output: Output, mdx = false): string {
 	if (output.kind === "html")
 		return `<div slot="output">\n${mdx ? mdxHtml(output.html) : output.html}\n</div>`;
 	const { light, dark, alt, width, height } = output;
-	const size = width && height ? ` width="${width}" height="${height}"` : "";
+	const size =
+		width && height ? ` width="${quote(width)}" height="${quote(height)}"` : "";
 	const image = (slot: string) =>
 		`<img${slot} src="${quote(light)}"${size} alt="${quote(alt)}"${end}`;
 	return dark

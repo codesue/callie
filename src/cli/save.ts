@@ -1,6 +1,6 @@
 // callie save: runs each block in a file, and writes what it shows into the file.
 
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import { plural } from "../text.ts";
@@ -14,13 +14,17 @@ import {
 	samePicture,
 } from "./browser.ts";
 import { Problem } from "./problem.ts";
+import { say } from "./say.ts";
 import {
 	addressFrom,
 	blankPage,
+	decode,
+	isIn,
 	PUBLIC,
-	rootOf,
 	type Server,
+	type Site,
 	serve,
+	siteOf,
 	topsOf,
 } from "./server.ts";
 import {
@@ -110,17 +114,18 @@ export async function save(options: SaveOptions): Promise<boolean> {
 	const work = async (): Promise<void> => {
 		for (let next = waiting.shift(); next; next = waiting.shift()) {
 			const [file, text] = next;
-			const inside = !path.relative(process.cwd(), file).startsWith("..");
 			const page = given && !isAddress(given) ? given : undefined;
-			const root = path.resolve(
-				options.root ??
-					(page
-						? await rootOf(page)
-						: inside
+			const site: Site = page
+				? await siteOf(page)
+				: {
+						root: isIn(process.cwd(), file)
 							? process.cwd()
-							: path.dirname(file)),
-			);
-			const server = await serve(root);
+							: path.dirname(path.resolve(file)),
+						base: "/",
+					};
+			if (options.root) site.root = path.resolve(options.root);
+			const { root } = site;
+			const server = await serve(site);
 			try {
 				const address =
 					given && isAddress(given)
@@ -128,7 +133,7 @@ export async function save(options: SaveOptions): Promise<boolean> {
 						: server.address(path.resolve(page ?? file));
 				const run = new FileWork(file, text, root, options);
 				results.push(...(await run.run(browser, server, address)));
-				console.log(run.report.join("\n"));
+				say(run.report.join("\n"));
 			} finally {
 				server.close();
 			}
@@ -148,9 +153,9 @@ export async function save(options: SaveOptions): Promise<boolean> {
 		skipped > 0 && `${skipped} skipped`,
 		problems > 0 && `${problems} with a problem`,
 	].filter(Boolean);
-	console.log(`\n${plural(results.length, "block")}: ${parts.join(", ")}.`);
+	say(`\n${plural(results.length, "block")}: ${parts.join(", ")}.`);
 	if (check && changed > 0)
-		console.log("Run the same command without --check to update them.");
+		say("Run the same command without --check to update them.");
 	return problems === 0 && !(check && changed > 0);
 }
 
@@ -170,6 +175,8 @@ class FileWork {
 	readonly #given: boolean;
 	readonly #hasFolder: boolean;
 	readonly #blocks: SourceBlock[];
+	/** The line of the first block that failed in each session. */
+	readonly #failed = new Map<string, number>();
 	/** Every address of a figure that the file already uses. */
 	readonly #used: Set<string>;
 
@@ -260,7 +267,8 @@ class FileWork {
 				);
 				results.push("skipped");
 			} else if (!run || problem) {
-				this.#say(block, `not saved: ${problem?.trim()}`);
+				const what = problem?.trim() ?? "";
+				this.#say(block, `not saved: ${what}${this.#advice(block, what)}`);
 				results.push("problem");
 			} else if (block.inText && run.shown.length > 0) {
 				this.#say(
@@ -300,6 +308,24 @@ class FileWork {
 		await light.page.close();
 		if (!this.#check) await this.#write(changes, pictures);
 		return results;
+	}
+
+	/** What to do about an error in a block's code, on a line of its own. */
+	#advice(block: SourceBlock, problem: string): string {
+		const session = sessionOf(block);
+		const earlier = session && this.#failed.get(session);
+		if (session && !earlier) this.#failed.set(session, block.line);
+		if (!/^\w+(?:\.\w+)*: |^\w*(?:Error|Exception)$/.test(problem)) return "";
+		const keep = isMarkdown(this.#file) ? "keep" : "data-keep";
+		let next = `To show this error on purpose, write it as the output yourself, and add ${keep} to that.`;
+		if (problem.startsWith("ModuleNotFoundError"))
+			next = "Add the package that it comes from to packages.";
+		else if (problem.startsWith("FileNotFoundError"))
+			next =
+				"A browser can't see the files on your computer. Load it from a web address, or put the data in the code.";
+		else if (problem.startsWith("NameError") && earlier)
+			next = `The block on line ${earlier} shares its variables, and it failed first. Fix that one.`;
+		return `\n  ${next}`;
 	}
 
 	async #write(
@@ -431,24 +457,48 @@ class FileWork {
 
 	/** The file behind an address in the page. */
 	async #fileOf(address: string): Promise<string> {
-		const name = decodeURIComponent(address.replace(/[?#].*$/, ""));
+		const name = decode(address.replace(/[?#].*$/, ""));
+		// A site can live in a folder of its host, as /NAME/ does on GitHub Pages.
+		const withoutBase = name.replace(/^\/[^/]+(?=\/)/, "");
 		// A figure missing from the source shouldn't hide behind a built copy.
 		const [first = [], ...others] = name.startsWith("/")
-			? topsOf(this.#file, this.#root).map((top) =>
-					["", ...PUBLIC].map((folder) => path.join(top, folder, name)),
+			? [name, withoutBase].flatMap((name) =>
+					topsOf(this.#file, this.#root).map((top) =>
+						["", ...PUBLIC].map((folder) => path.join(top, folder, name)),
+					),
 				)
 			: [[path.resolve(path.dirname(this.#file), name)]];
 		if (this.#hasFolder)
 			first.unshift(path.join(this.#folder, path.posix.basename(name)));
 		for (const places of [first, ...others]) {
-			for (const place of places) if (await kindOf(place)) return place;
+			for (const place of places)
+				if (await kindOf(place)) return this.#allow(address, place);
 			// A new one goes where its folder already is.
 			for (const place of places)
-				if ((await kindOf(path.dirname(place))) === "folder") return place;
+				if ((await kindOf(path.dirname(place))) === "folder")
+					return this.#allow(address, place);
 		}
 		throw new Problem(
 			`${this.#file} uses ${address}, and there's no folder for it.`,
 			"Create the folder, or name one with --figures.",
+		);
+	}
+
+	/**
+	 * Refuses a place outside the site. An address comes from the file, so one
+	 * that somebody else wrote could name any PNG on this computer.
+	 */
+	async #allow(address: string, place: string): Promise<string> {
+		const real = (file: string) => realpath(file).catch(() => file);
+		const folder = await real(path.dirname(place));
+		const file = await real(path.join(folder, path.basename(place)));
+		const tops = [this.#root, process.cwd(), path.dirname(this.#file)];
+		if (this.#hasFolder) tops.push(this.#folder);
+		for (const top of tops)
+			if (isIn(await real(path.resolve(top)), file)) return place;
+		throw new Problem(
+			`${this.#file} uses ${address}, which is outside the folder you're in.`,
+			"Run callie from your site's top folder, or name that with --root.",
 		);
 	}
 }

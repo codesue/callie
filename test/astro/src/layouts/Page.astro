@@ -15,7 +15,7 @@ const { title } = Astro.props.frontmatter;
 <main>
 <h1>{title}</h1>
 <slot />
-<p><a href="/">Moons</a> <a href="/plain/">Plain</a></p>
+<p><a href={`${import.meta.env.BASE_URL}/`}>Moons</a> <a href="/plain/">Plain</a></p>
 </main>
 </body>
 </html>

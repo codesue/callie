@@ -76,6 +76,15 @@ export async function openPage(
 	colorScheme: "light" | "dark",
 ): Promise<{ page: Page; blocks: PageBlock[] }> {
 	const page = await browser.newPage({ colorScheme });
+	const missing: string[] = [];
+	page.on("requestfinished", async (request) => {
+		const response = await request.response().catch(() => null);
+		if (request.resourceType() === "script" && response && !response.ok())
+			missing.push(request.url());
+	});
+	page.on("requestfailed", (request) => {
+		if (request.resourceType() === "script") missing.push(request.url());
+	});
 	const response = await page.goto(address).catch((error: Error) => {
 		throw new Problem(
 			`Couldn't open ${address}. ${error.message.split("\n")[0]}`,
@@ -89,9 +98,15 @@ export async function openPage(
 		);
 	await page
 		.waitForFunction(() => customElements.get("callie-py"), undefined, {
-			timeout: 15_000,
+			// By now a page has its scripts, unless one failed.
+			timeout: missing.length > 0 ? 2000 : 15_000,
 		})
 		.catch(() => {
+			if (missing[0])
+				throw new Problem(
+					`${address} couldn't load ${missing[0]}, so its blocks can't run.`,
+					"Check that the file is there. If your site's top folder isn't the one you're in, name it with --root.",
+				);
 			throw new Problem(
 				`${address} doesn't load Callie, so its blocks can't run.`,
 				"Add Callie's script to it, or name a page that has these blocks with --page.",
@@ -181,15 +196,17 @@ async function runInPage({
 		return answer(`it was still running after ${longest / 1000} seconds.`);
 
 	const problems: string[] = [];
+	let failed = false;
 	const output = block.shadowRoot?.querySelector("[part~=output]");
 	const status = block.shadowRoot?.querySelector("[part~=status]")?.textContent;
 	for (const item of output?.children ?? []) {
 		const has = (part: string) => item.part.contains(part);
 		if (has("problem")) return answer(item.textContent ?? "");
 		if (has("output-label")) return answer(status || "it didn't run.");
-		if (has("traceback"))
+		if (has("traceback")) {
+			failed = true;
 			problems.push(item.querySelector("[part~=error]")?.textContent ?? "");
-		else if (has("note")) problems.push(item.textContent ?? "");
+		} else if (has("note") && !failed) problems.push(item.textContent ?? "");
 		else if (has("output-text"))
 			shown.push({ kind: "text", text: item.textContent ?? "" });
 		else if (item instanceof HTMLImageElement)

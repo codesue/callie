@@ -8,6 +8,7 @@ import {
 	readdir,
 	readFile,
 	rm,
+	symlink,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -188,6 +189,7 @@ input("Moon? ")
 	await site.write("a.md", source);
 	const { code, said } = await site.callie("save", "a.md");
 	expect(said).toBe(`a.md:1: not saved: ZeroDivisionError: division by zero
+  To show this error on purpose, write it as the output yourself, and add keep to that.
 a.md:9: skipped, because it runs on localhost:9. Save its output by hand.
 a.md:13: kept as you wrote it
 a.md:22: not saved: it asks a question with input(). Write its output by hand, with data-keep on it.
@@ -246,6 +248,116 @@ test("saves from a page that a site builder wrote", async ({ site }) => {
 	expect(gone.said).toContain("/pics/moons-figure-1.png is missing.");
 	await site.callie("save", ...args);
 	expect(await readdir(at("public/pics"))).toContain("moons-figure-1.png");
+});
+
+test("saves from a page on a site with a base, and finds its figures", async ({
+	site,
+}) => {
+	const code = "import matplotlib.pyplot as plt\nplt.plot([1, 2]);";
+	const at = (name: string) => path.join(site.folder, name);
+	for (const folder of ["src", "public/pics", "dist/moons"])
+		await mkdir(at(folder), { recursive: true });
+	await cp(path.join(root, "dist"), at("dist/_astro"), { recursive: true });
+	await site.write(
+		"src/moons.md",
+		`\`\`\`python run\n${code}\n\`\`\`\n\n<img slot="output" src="/blog/pics/mine.png" alt="A line">\n`,
+	);
+	await site.write(
+		"dist/moons/index.html",
+		`<!DOCTYPE html><title>Moons</title>
+<script type="module" src="/blog/_astro/callie.js"></script>
+<callie-py packages="matplotlib" ${PYODIDE}><pre><code>${code}</code></pre></callie-py>`,
+	);
+	const args = ["src/moons.md", "--page", "dist/moons/index.html"];
+	const { said } = await site.callie("save", ...args);
+	expect(said).toContain("1 block: 1 saved.");
+	expect(await readdir(at("public/pics"))).toEqual(["mine.png"]);
+	expect((await site.callie("save", "--check", ...args)).code).toBe(0);
+});
+
+test("never writes outside the site, or shows code its hidden files", async ({
+	site,
+}) => {
+	const at = (name: string) => path.join(site.folder, name);
+	await mkdir(at("site/sub"), { recursive: true });
+	await site.write("mine.png", "mine");
+	await site.write("site/.env", "SECRET=1");
+	await site.write("site/data.txt", "moons");
+	await symlink(site.folder, at("site/link"));
+	const draw = `\`\`\`python run packages=matplotlib ${PYODIDE}
+import matplotlib.pyplot as plt
+plt.plot([1, 2]);
+\`\`\``;
+	const places = [
+		"../mine.png",
+		"/../mine.png",
+		"/%2e%2e/new.png",
+		"link/a.png",
+	];
+	const save = (...args: string[]) =>
+		new Promise<string>((done) =>
+			execFile(
+				process.execPath,
+				[path.join(root, "tools/callie.js"), "save", ...args],
+				{ cwd: at("site") },
+				(_, stdout, stderr) => done(stdout + stderr),
+			),
+		);
+	await Promise.all(
+		places.map(async (address, i) => {
+			await site.write(
+				`site/${i}.md`,
+				`${draw}\n\n<img slot="output" src="${address}" alt="A">\n`,
+			);
+			expect(await save(`${i}.md`)).toContain(
+				`${i}.md uses ${address}, which is outside the folder you're in.`,
+			);
+		}),
+	);
+	expect((await readdir(site.folder)).sort()).toEqual(["mine.png", "site"]);
+	expect(await site.read("mine.png")).toBe("mine");
+
+	await site.write(
+		"site/reads.md",
+		`\`\`\`python run ${PYODIDE}
+from js import location
+from pyodide.http import pyfetch
+names = ["data.txt", ".env", "sub/../.env", "..%2fmine.png", "%zz"]
+[(await pyfetch(f"{location.origin}/{name}")).status for name in names]
+\`\`\`
+`,
+	);
+	expect(await save("reads.md")).toContain("1 saved");
+	expect(await site.read("site/reads.md")).toContain(
+		"[200, 404, 404, 404, 404]",
+	);
+});
+
+test("says what to do about an error", async ({ site }) => {
+	const run = (code: string) =>
+		`\`\`\`python run session=a ${PYODIDE}\n${code}\n\`\`\`\n`;
+	await site.write(
+		"a.md",
+		["import snowballstemmer", "open('a.csv')", "moons"].map(run).join("\n"),
+	);
+	const { said } = await site.callie("save", "a.md");
+	expect(
+		said,
+	).toContain(`a.md:1: not saved: ModuleNotFoundError: No module named 'snowballstemmer'
+  Add the package that it comes from to packages.
+a.md:5: not saved: FileNotFoundError: [Errno 44] No such file or directory: 'a.csv'
+  A browser can't see the files on your computer. Load it from a web address, or put the data in the code.
+a.md:9: not saved: NameError: name 'moons' is not defined
+  The block on line 1 shares its variables, and it failed first. Fix that one.`);
+
+	await site.write(
+		"b.html",
+		'<!DOCTYPE html><script type="module" src="callie/callie.js"></script><callie-py>1</callie-py>',
+	);
+	const missing = await site.callie("save", "b.html");
+	expect(missing.said).toMatch(
+		/couldn't load http\S+\/callie\/callie\.js, so its blocks can't run/,
+	);
 });
 
 test("doesn't save into a paragraph", async ({ site }) => {
