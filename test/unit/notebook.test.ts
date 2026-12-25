@@ -346,6 +346,18 @@ Hi <img src=x onerror="${run}"> [a](javascript:${run}) <iframe src="//a.com">
 	]);
 });
 
+it("takes a page's settings, and nothing after them", async () => {
+	const raw = (source: string) => book([{ cell_type: "raw", source }]);
+	expect(await convert(raw("---\ntitle: Moons\n---"), "a.md")).toBe(
+		"---\ntitle: Moons\n---\n",
+	);
+	const more = "---\ntitle: Moons\n---\n<script>1</script>\n---";
+	expect(await convert(raw(more), "b.md")).toBe("");
+	// Some sites would run these.
+	const js = await convert(book([words("---js\n{ a: 1 }\n---")]), "c.md");
+	expect(js).toMatch(/^\\---js/);
+});
+
 it("doesn't write through a link that someone left in its way", async () => {
 	const outside = path.join(folder, "outside.md");
 	await symlink(outside, path.join(folder, "moons.md"));

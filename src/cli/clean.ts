@@ -1,9 +1,15 @@
 // Takes what could run a script out of a notebook's Markdown and pictures, so an
 // author can publish one that somebody else wrote.
 
-import type { Nodes } from "mdast";
+import type { Nodes, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmAutolinkLiteral } from "micromark-extension-gfm-autolink-literal";
+import { gfmFootnote } from "micromark-extension-gfm-footnote";
+import { gfmTable } from "micromark-extension-gfm-table";
+import { math } from "micromark-extension-math";
 import { type DefaultTreeAdapterTypes, parse, Tokenizer } from "parse5";
+import { readFence } from "../fence.ts";
+import { codeBlock } from "./source.ts";
 
 /** Tags that run code, load a page, restyle this one, or change how the rest is read. */
 const UNSAFE = new Set(
@@ -124,9 +130,47 @@ function* nodesIn(node: Nodes): Generator<Nodes> {
 const spanOf = ({ position }: Nodes) =>
 	[position?.start.offset ?? 0, position?.end.offset ?? 0] as const;
 
-function cleanOnce(markdown: string, removed: Set<string>): string {
+/** What sites add to Markdown, and what has to be there for it to matter. */
+const ADDED: [extension: ReturnType<typeof math>, needs: RegExp][] = [
+	[gfmTable(), /\|/],
+	[gfmFootnote(), /\[\^/],
+	[gfmAutolinkLiteral(), /www\.|https?:|@/i],
+	[math(), /\$/],
+];
+
+/**
+ * Every combination of those. What's code to one site can be HTML to another,
+ * such as `a | <b>` in a table.
+ */
+function dialects(markdown: string): ReturnType<typeof math>[][] {
+	const all: ReturnType<typeof math>[][] = [[]];
+	for (const [extension, needs] of ADDED)
+		if (needs.test(markdown))
+			all.push(...all.map((some) => [...some, extension]));
+	return all;
+}
+
+/** Settings at the top of a file, which end at the first line that starts with either mark. */
+const SETTINGS = /^\s*(?:---|\+\+\+)[^\n]*\n(?:[\s\S]*?\n)??(?:---|\+\+\+)/;
+
+/** Each way that a site could read some Markdown, and where that starts. */
+function* readings(markdown: string): Generator<[root: Root, start: number]> {
+	const starts = [0];
+	const settings = SETTINGS.exec(markdown)?.[0];
+	if (settings) starts.push(settings.length);
+	for (const start of starts)
+		for (const extensions of dialects(markdown))
+			yield [fromMarkdown(markdown.slice(start), { extensions }), start];
+}
+
+/** Takes what's unsafe out of one reading of some Markdown. */
+function cleanReading(
+	markdown: string,
+	root: Root,
+	removed: Set<string>,
+): string {
 	const changes: Change[] = [];
-	for (const node of nodesIn(fromMarkdown(markdown))) {
+	for (const node of nodesIn(root)) {
 		const [from, to] = spanOf(node);
 		if (node.type === "html")
 			for (const [start, end, by] of changesIn(
@@ -134,7 +178,13 @@ function cleanOnce(markdown: string, removed: Set<string>): string {
 				removed,
 			))
 				changes.push([from + start, from + end, by]);
-		else if (
+		else if (node.type === "code" && readFence(node.lang, node.meta)) {
+			// Its words could name a server for readers to send code to.
+			const [info = ""] = markdown.slice(from, to).split("\n", 1);
+			const [mark = ""] = /^[`~]+/.exec(info) ?? [];
+			removed.add("python run");
+			changes.push([from, from + info.length, `${mark}python`]);
+		} else if (
 			(node.type === "link" ||
 				node.type === "image" ||
 				node.type === "definition") &&
@@ -163,6 +213,42 @@ function cleanOnce(markdown: string, removed: Set<string>): string {
 	return cleaned;
 }
 
+/**
+ * What closes the code, formula, or <pre> that some Markdown leaves open. An
+ * open one would take in the next cell, and let out what's in that one's code.
+ */
+function closing(markdown: string, extensions: ReturnType<typeof math>[]) {
+	const next = `${markdown}\n\n# Next`;
+	const { children } = fromMarkdown(next, { extensions });
+	const start = markdown.length + 2;
+	if (children.some((node) => spanOf(node)[0] === start)) return undefined;
+	const last = children.at(-1);
+	const open = last ? next.slice(spanOf(last)[0]) : "";
+	const [, mark] = /^(`{3,}|~{3,})/.exec(open) ?? [];
+	if (mark) return `\n${mark}`;
+	if (last?.type === "html") return "\n</pre>";
+	// Formulas aren't in the tree.
+	const [dollars] = [...markdown.matchAll(/^ {0,3}(\${2,})[^$\n]*$/gm)].slice(
+		-1,
+	);
+	return dollars ? `\n${dollars[1]}` : "\n```";
+}
+
+/** One round of cleaning. It's done when a round changes nothing. */
+function cleanOnce(markdown: string, removed: Set<string>): string {
+	for (const [root, start] of readings(markdown)) {
+		const read = markdown.slice(start);
+		const cleaned = cleanReading(read, root, removed);
+		// The other readings are of the Markdown as it was.
+		if (cleaned !== read) return markdown.slice(0, start) + cleaned;
+	}
+	for (const extensions of dialects(markdown)) {
+		const close = closing(markdown, extensions);
+		if (close) return markdown + close;
+	}
+	return markdown;
+}
+
 /** Markdown that can't run a script, and the names of what it lost. */
 export function cleanMarkdown(markdown: string): {
 	markdown: string;
@@ -171,15 +257,13 @@ export function cleanMarkdown(markdown: string): {
 	const removed = new Set<string>();
 	let cleaned = markdown;
 	// Taking a piece out can join the two around it into something new.
-	for (let round = 0; round < 20; round++) {
+	for (let round = 0; round < 50; round++) {
 		const next = cleanOnce(cleaned, removed);
 		if (next === cleaned) return { markdown: cleaned, removed: [...removed] };
 		cleaned = next;
 	}
-	return {
-		markdown: markdown.replaceAll("<", "&lt;"),
-		removed: ["all of its HTML"],
-	};
+	// As code, nothing in it can run, whoever reads it.
+	return { markdown: codeBlock("", markdown), removed: ["its formatting"] };
 }
 
 /** Whether a browser would find nothing unsafe in some HTML. KaTeX's MathML is fine. */
@@ -201,18 +285,64 @@ export function isCleanHtml(html: string): boolean {
 	return check(parse(html));
 }
 
+/** The parts of a drawing, and of the facts that programs save with one. */
+const DRAWN = new Set(
+	"svg g defs symbol use path rect circle ellipse line polyline polygon text tspan textPath image a switch title desc style clipPath mask pattern marker linearGradient radialGradient stop filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence metadata RDF Work type date format creator Agent language rights publisher source description namedview grid page".split(
+		" ",
+	),
+);
+
+/** One piece of an SVG: a declaration, a comment, a tag, some CDATA, or text. */
+const PIECE =
+	/<\?xml(?<xml>\s[^<>?]*)\?>|<!DOCTYPE[^<>[\]]*>|<!--(?:(?!--)[\s\S])*-->|<!\[CDATA\[(?:(?!\]\]>)[\s\S])*\]\]>|<\/[\w:.-]+\s*>|<(?:[\w.-]+:)?(?<tag>[\w.-]+)(?<attributes>(?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*\/?>|[^<]+/gy;
+
 /**
  * Whether an SVG has nothing but a drawing in it. A script in one doesn't run
  * in an <img>, but it does for a reader who opens the picture's own address.
  */
 export function isCleanSvg(svg: string): boolean {
-	const plain = svg
-		.replace(/&#x([\da-f]+);/gi, (_, code) => letter(Number.parseInt(code, 16)))
-		.replace(/&#(\d+);/g, (_, code) => letter(Number(code)));
-	return !/<(?:[\w.-]+:)?(?:script|foreignObject|iframe|embed|object|handler|listener|set|animate\w*)\b|[\s"'/]on\w+\s*=|(?:java|vb)script\s*:|<!ENTITY|<!\[CDATA\[[^\]]*<\/|<\?xml-stylesheet|encoding\s*=\s*["'](?!utf-8["']|ascii["']|us-ascii["'])/i.test(
-		plain,
-	);
+	let read = 0;
+	for (const match of svg.matchAll(PIECE)) {
+		read = match.index + match[0].length;
+		const { xml, tag, attributes } = match.groups ?? {};
+		if (/encoding\s*=\s*["'](?!(?:utf-8|us-ascii|ascii)["'])/i.test(xml ?? ""))
+			return false;
+		if (!tag) continue;
+		if (!DRAWN.has(tag)) return false;
+		for (const [, name = "", double, single] of (attributes ?? "").matchAll(
+			/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+		)) {
+			const plain = name.replace(/^.*:/, "").toLowerCase();
+			if (plain.startsWith("on") || plain === "base") return false;
+			if (plain !== "href" && plain !== "src") continue;
+			const address = unescapeXml(double ?? single ?? "");
+			if (address === undefined || !isSafeAddress(address)) return false;
+			// Only a link can lead out of the file.
+			if (tag !== "a" && !/^\s*(?:#|data:)/i.test(address)) return false;
+		}
+	}
+	// Whatever comes after the last piece isn't anything that a drawing needs.
+	return read === svg.length;
 }
 
-const letter = (code: number) =>
-	code <= 0x10ffff ? String.fromCodePoint(code) : "";
+/** An attribute as a browser reads it. Undefined if it has a name nobody defined. */
+function unescapeXml(text: string): string | undefined {
+	const names: Record<string, string> = {
+		amp: "&",
+		apos: "'",
+		gt: ">",
+		lt: "<",
+		quot: '"',
+	};
+	let known = true;
+	const plain = text.replace(
+		/&(?:#x([\da-f]+)|#(\d+)|(\w+));?/gi,
+		(_, hex, decimal, name) => {
+			if (name) known &&= name in names;
+			if (name) return names[name] ?? "";
+			const code = Number.parseInt(hex ?? decimal, hex ? 16 : 10);
+			return code <= 0x10ffff ? String.fromCodePoint(code) : "";
+		},
+	);
+	return known ? plain : undefined;
+}

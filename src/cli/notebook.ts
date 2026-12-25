@@ -150,11 +150,14 @@ export function readNotebook(file: string, source: string): Cell[] {
 				notes: [...code.notes, ...notes],
 			});
 			packages = [];
-		} else if (i === 0 && /^---\n[\s\S]*\n---$/.test(text.trim()))
+		} else if (i === 0 && SETTINGS.test(text.trim()))
 			read.push({ kind: "settings", text: text.trim() });
 	}
 	return read;
 }
+
+/** A page's settings. Sites end them at the first line that starts with either mark. */
+const SETTINGS = /^---\n(?:(?!---|\+\+\+).*\n)*---$/;
 
 // ---------- Code ----------
 
