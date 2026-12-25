@@ -85,7 +85,7 @@ test("what the demo gives you to copy looks and runs the same", async ({
 		[],
 		[["Accent", "Plum"]],
 		[
-			["Look", "Jupiter"],
+			["Accent", "Coral"],
 			["Theme", "Night"],
 		],
 		[["Look", "Docs"]],
@@ -146,7 +146,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 		await expect(
 			page.getByRole("button", { name: "Run", exact: true }),
 		).toHaveCount(2);
-		for (const look of ["Default", "Docs", "Jupiter", "Bare"])
+		for (const look of ["Default", "Docs", "Bare"])
 			for (const theme of ["Day", "Night"]) {
 				await choose(page, ["Look", look], ["Theme", theme]);
 				const { violations } = await new AxeBuilder({ page }).analyze();

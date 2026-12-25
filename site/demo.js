@@ -26,7 +26,7 @@ const ACCENTS = {
 
 /** The CSS files in looks/, which are also what you'd copy. */
 const LOOKS = { "": "" };
-for (const name of ["docs", "jupiter", "bare"]) {
+for (const name of ["docs", "bare"]) {
 	const response = await fetch(`looks/${name}.css`);
 	LOOKS[name] = (await response.text()).trim().replaceAll("\t", "  ");
 }

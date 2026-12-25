@@ -101,7 +101,6 @@ A block with `bare` has no colors, corners, or tint. It keeps what it needs to w
 Each of these is a whole look, and the demo on the [project page](https://codesue.github.io/callie/) shows them all:
 
 - [`docs.css`](../site/looks/docs.css) is a dark panel with a blue Run line, for a docs site. It has 13 lines.
-- [`jupiter.css`](../site/looks/jupiter.css) turns the Run line into Jupiter, red spot included. It has 10 lines.
 - [`bare.css`](../site/looks/bare.css) starts from a `bare` block, and adds two rules and some space. It has 10 lines.
 
 Check your colors in light and dark. Small text needs a contrast ratio of 4.5 to 1, and Callie can only promise that for its own colors.

@@ -15,7 +15,6 @@ const follow = await read("dist/bartleby.css");
 const look = async (name: string, selector: string) =>
 	(await read(`site/looks/${name}.css`)).replaceAll("callie-py", selector);
 const docsLook = await look("docs", "callie-py.docs");
-const jupiterLook = await look("jupiter", "callie-py.jupiter");
 const bareLook = await look("bare", "callie-py[bare]");
 
 const css = (...sheets: string[]) => `<style>${sheets.join("\n")}</style>`;
@@ -188,56 +187,40 @@ for (const scheme of ["light", "dark"] as const) {
 
 type Color = [red: number, green: number, blue: number];
 
-/** What to look at: how much of an element a color has to cover, and how far across to go. */
-interface Area {
-	share: number;
-	across: number;
-}
-const ALL: Area = { share: 0.1, across: 1 };
-/** Jupiter's bands blend, so each color is a thin line. Its red spot is past where text goes. */
-const BANDS: Area = { share: 0.01, across: 0.8 };
-
 /** The colors behind an element's text, as a reader sees them, most first. */
-async function painted(part: Locator, area = ALL): Promise<Color[]> {
+async function painted(part: Locator): Promise<Color[]> {
 	const shot = await part.screenshot({
 		animations: "disabled",
 		// Only what's behind the text counts, so the text steps aside.
 		style: ".toolbar * { color: transparent !important; }",
 	});
 	const picture = shot.toString("base64");
-	return part.evaluate(
-		async (_, { source, share, across }) => {
-			const image = new Image();
-			image.src = `data:image/png;base64,${source}`;
-			await image.decode();
-			// The middle, where text goes, without any border above or below it.
-			const height = Math.round(image.height * 0.7);
-			const width = Math.round(image.width * across);
-			const canvas = new OffscreenCanvas(width, height).getContext("2d");
-			canvas?.drawImage(image, 0, -image.height * 0.15);
-			const { data } = canvas?.getImageData(0, 0, width, height) ?? {
-				data: [],
-			};
-			const seen = new Map<string, number>();
-			for (let i = 0; i < data.length; i += 4) {
-				const color = [data[i], data[i + 1], data[i + 2]].join();
-				seen.set(color, (seen.get(color) ?? 0) + 1);
-			}
-			return [...seen]
-				.filter(([, count]) => count > width * height * share)
-				.sort(([, a], [, b]) => b - a)
-				.map(([color]) => color.split(",").map(Number) as Color);
-		},
-		{ source: picture, ...area },
-	);
+	return part.evaluate(async (_, source) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${source}`;
+		await image.decode();
+		// The middle, where text goes, without any border above or below it.
+		const height = Math.round(image.height * 0.7);
+		const width = image.width;
+		const canvas = new OffscreenCanvas(width, height).getContext("2d");
+		canvas?.drawImage(image, 0, -image.height * 0.15);
+		const { data } = canvas?.getImageData(0, 0, width, height) ?? {
+			data: [],
+		};
+		const seen = new Map<string, number>();
+		for (let i = 0; i < data.length; i += 4) {
+			const color = [data[i], data[i + 1], data[i + 2]].join();
+			seen.set(color, (seen.get(color) ?? 0) + 1);
+		}
+		return [...seen]
+			.filter(([, count]) => count > (width * height) / 10)
+			.sort(([, a], [, b]) => b - a)
+			.map(([color]) => color.split(",").map(Number) as Color);
+	}, picture);
 }
 
 /** How much an element's text stands out from everything behind it, from 1 to 21. */
-async function contrast(
-	part: Locator,
-	behind = part,
-	area = ALL,
-): Promise<number> {
+async function contrast(part: Locator, behind = part): Promise<number> {
 	const text = await part.evaluate((element) => {
 		const canvas = new OffscreenCanvas(1, 1).getContext("2d");
 		if (!canvas) throw new Error("This browser has no canvas.");
@@ -254,7 +237,7 @@ async function contrast(
 		});
 		return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
 	};
-	const ratios = (await painted(behind, area)).map((color) => {
+	const ratios = (await painted(behind)).map((color) => {
 		const [a, b] = [light(text), light(color)];
 		return Math.max(a, b) / Math.min(a, b);
 	});
@@ -279,20 +262,14 @@ test("Run, Stop, and messages are readable in every look", async ({ page }) => {
 	const loop = "while True:\n    pass";
 	for (const colorScheme of ["light", "dark"] as const) {
 		await page.emulateMedia({ colorScheme });
-		const looks = ['class="docs"', 'class="jupiter"'];
-		await open(
-			page,
-			[block(loop), ...looks.map((l) => block(loop, l))].join(),
-			{
-				head: css(bartleby, follow, docsLook, jupiterLook),
-			},
-		);
-		for (const index of [0, 1, 2]) {
+		await open(page, block(loop) + block(loop, 'class="docs"'), {
+			head: css(bartleby, follow, docsLook),
+		});
+		for (const index of [0, 1]) {
 			const { run, stop, status, code } = parts(page, index);
-			const area = index === 2 ? BANDS : ALL;
-			expect(await contrast(run, run, area)).toBeGreaterThan(4.5);
+			expect(await contrast(run)).toBeGreaterThan(4.5);
 			await run.hover();
-			expect(await contrast(run, run, area)).toBeGreaterThan(4.5);
+			expect(await contrast(run)).toBeGreaterThan(4.5);
 			await run.click();
 			await expect(status).toHaveText("Running");
 			expect(await contrast(stop)).toBeGreaterThan(4.5);
@@ -301,7 +278,7 @@ test("Run, Stop, and messages are readable in every look", async ({ page }) => {
 			expect(await contrast(stop)).toBeGreaterThan(4.5);
 			await stop.click();
 			await expect(status).toHaveText(/^Stopped/);
-			expect(await contrast(status, run, area)).toBeGreaterThan(4.5);
+			expect(await contrast(status, run)).toBeGreaterThan(4.5);
 		}
 	}
 });
@@ -571,7 +548,7 @@ test("ignores other design systems' generic names", async ({ page }) => {
 });
 
 test("changes its look in 15 lines of CSS or fewer", async ({ page }) => {
-	for (const sheet of [docsLook, jupiterLook, bareLook]) {
+	for (const sheet of [docsLook, bareLook]) {
 		const lines = sheet
 			.replace(/\/\*[\s\S]*?\*\//g, "")
 			.split("\n")
