@@ -68,6 +68,8 @@ export interface Site {
 	root: string;
 	/** What its addresses start with. A project's site on GitHub Pages has /NAME/. */
 	base: string;
+	/** The folder of the page that was named. It's served even if it's hidden. */
+	named?: string;
 }
 
 /** The site that a built page is in, from the files that it loads. */
@@ -119,7 +121,10 @@ export interface Server {
 /** Whether a name leads to a hidden file, such as .env or anything in .git. */
 const isHidden = (name: string) => /(?:^|[\\/])\./.test(name);
 
-export async function serve({ root, base }: Site): Promise<Server> {
+export async function serve({ root, base, named }: Site): Promise<Server> {
+	const nameOf = (file: string) =>
+		`/${path.relative(root, file).split(path.sep).join("/")}`;
+	const open = named === undefined ? "" : nameOf(named);
 	const pages = new Map<string, string>();
 	const server = createServer(async (request, response) => {
 		const [address = "/"] = (request.url ?? "/").split(/[?#]/, 1);
@@ -136,7 +141,8 @@ export async function serve({ root, base }: Site): Promise<Server> {
 			? [path.join(callie, name.slice(CALLIE.length))]
 			: ["", ...PUBLIC].map((folder) => path.join(root, folder, full));
 		// Code in a page can read what's here, and hidden files hold passwords.
-		for (const file of isHidden(full) ? [] : files) {
+		const inside = full.startsWith(`${open}/`) ? full.slice(open.length) : full;
+		for (const file of isHidden(inside) ? [] : files) {
 			const body = await readFile(file).catch(() => undefined);
 			if (!body) continue;
 			const type = TYPES[path.extname(file)] ?? "application/octet-stream";
@@ -151,8 +157,6 @@ export async function serve({ root, base }: Site): Promise<Server> {
 	// Only this computer can reach it.
 	await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
 	const { port } = server.address() as AddressInfo;
-	const nameOf = (file: string) =>
-		`/${path.relative(root, file).split(path.sep).join("/")}`;
 	const encode = (name: string) => name.split("/").map(encodeURIComponent);
 	return {
 		address: (file) =>

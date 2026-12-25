@@ -1,6 +1,6 @@
 // callie save: runs each block in a file, and writes what it shows into the file.
 
-import { readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import { plural } from "../text.ts";
@@ -13,6 +13,7 @@ import {
 	type Shown,
 	samePicture,
 } from "./browser.ts";
+import { findFiles, kindOf } from "./files.ts";
 import { Problem } from "./problem.ts";
 import { say } from "./say.ts";
 import {
@@ -54,12 +55,6 @@ type Result = "same" | "changed" | "skipped" | "problem";
 
 const isAddress = (text: string) => /^https?:\/\//.test(text);
 
-export const kindOf = (file: string) =>
-	stat(file).then(
-		(found) => (found.isDirectory() ? "folder" : "file"),
-		() => undefined,
-	);
-
 /** Checks everything that was typed before opening a browser. */
 async function checkOptions({ files, page, figures, root }: SaveOptions) {
 	for (const file of files) {
@@ -82,15 +77,25 @@ async function checkOptions({ files, page, figures, root }: SaveOptions) {
 			`There's no page at ${page}.`,
 			"After --page, put a web address or an HTML file.",
 		);
-	for (const [option, folder] of Object.entries({ figures, root }))
-		if (folder && (await kindOf(folder)) !== "folder")
-			throw new Problem(
-				`There's no folder called ${folder}.`,
-				`Create it, or check what's after --${option}.`,
-			);
+	if (root && (await kindOf(root)) !== "folder")
+		throw new Problem(
+			`There's no folder called ${root}.`,
+			"Check what's after --root.",
+		);
+	await checkFigures(figures);
 }
 
-export async function save(options: SaveOptions): Promise<boolean> {
+/** A folder for figures can be missing, because Git doesn't keep empty ones. */
+export async function checkFigures(folder: string | undefined): Promise<void> {
+	if (folder && (await kindOf(folder)) === "file")
+		throw new Problem(
+			`${folder} is a file.`,
+			"After --figures, name a folder. If it isn't there, callie creates it.",
+		);
+}
+
+export async function save(typed: SaveOptions): Promise<boolean> {
+	const options = { ...typed, files: await findFiles(typed.files) };
 	await checkOptions(options);
 	const { check, page: given } = options;
 	const results: Result[] = [];
@@ -124,6 +129,7 @@ export async function save(options: SaveOptions): Promise<boolean> {
 						base: "/",
 					};
 			if (options.root) site.root = path.resolve(options.root);
+			site.named = path.dirname(path.resolve(page ?? file));
 			const { root } = site;
 			const server = await serve(site);
 			try {
@@ -228,7 +234,9 @@ class FileWork {
 		};
 		// That can start right away for a block that looks like it draws something.
 		const [early, light] = await Promise.all([
-			atNight(this.#blocks.filter(mightDraw)),
+			atNight(
+				this.#blocks.filter((block) => !block.hidden && mightDraw(block)),
+			),
 			openPage(browser, address, "light").then(async (opened) => {
 				const places = this.#match(opened.blocks);
 				const runs = await this.#runAll(opened.page, opened.blocks, places);
@@ -238,6 +246,7 @@ class FileWork {
 		const { places, runs } = light;
 		const missed = this.#blocks.filter(
 			(block) =>
+				!block.hidden &&
 				!early.has(block) &&
 				runs.get(block)?.shown.some(({ kind }) => kind === "figure"),
 		);
@@ -258,8 +267,21 @@ class FileWork {
 				);
 				results.push("problem");
 			} else if (block.hidden) {
-				this.#say(block, "skipped, because it has hide-output");
-				results.push("skipped");
+				const old = block.saved.length > 0 && !block.keep;
+				if (old) changes.set(block, []);
+				if (run?.problem) this.#remember(block);
+				// Code can be wrong on purpose here, so readers can fix it.
+				const fails =
+					run?.problem && !run.problem.startsWith("it asks")
+						? `. When it runs, it fails: ${run.problem.trim()}`
+						: "";
+				const what = !old
+					? "skipped, because it has hide-output"
+					: this.#check
+						? "out of date. It has hide-output, and there's an output under it"
+						: "took out its output, because it has hide-output";
+				this.#say(block, `${what}${fails}`);
+				results.push(old ? "changed" : "skipped");
 			} else if (block.keep) {
 				this.#say(block, "kept as you wrote it");
 				results.push("skipped");
@@ -313,11 +335,17 @@ class FileWork {
 		return results;
 	}
 
+	/** Notes that a block failed. Returns the line of one in its session that failed before it. */
+	#remember(block: SourceBlock): number | undefined {
+		const session = sessionOf(block);
+		const earlier = session ? this.#failed.get(session) : undefined;
+		if (session && !earlier) this.#failed.set(session, block.line);
+		return earlier;
+	}
+
 	/** What to do about an error in a block's code, on a line of its own. */
 	#advice(block: SourceBlock, problem: string): string {
-		const session = sessionOf(block);
-		const earlier = session && this.#failed.get(session);
-		if (session && !earlier) this.#failed.set(session, block.line);
+		const earlier = this.#remember(block);
 		const keep = isMarkdown(this.#file) ? "keep" : "data-keep";
 		if (/^it(?:s HTML has| asks a question) /.test(problem))
 			return `\n  Write its output by hand, and add ${keep} to that.`;
@@ -340,6 +368,8 @@ class FileWork {
 		changes: Map<SourceBlock, Output[]>,
 		pictures: Map<string, Buffer>,
 	): Promise<void> {
+		if (this.#hasFolder && pictures.size > 0)
+			await mkdir(this.#folder, { recursive: true });
 		for (const [file, png] of pictures) await writeFile(file, png);
 		const written = writeBlocks(this.#source, changes);
 		if (written === this.#source) return;
@@ -373,8 +403,7 @@ class FileWork {
 	): Promise<Map<SourceBlock, Run>> {
 		const runs = new Map<SourceBlock, Run>();
 		for (const [block, place] of places) {
-			const stays = block.keep || block.hidden;
-			if (onPage[place]?.host || (stays && !sessionOf(block))) continue;
+			if (onPage[place]?.host || (block.keep && !sessionOf(block))) continue;
 			runs.set(block, await runBlock(page, place));
 		}
 		return runs;
@@ -484,7 +513,10 @@ class FileWork {
 				if (await kindOf(place)) return this.#allow(address, place);
 			// A new one goes where its folder already is.
 			for (const place of places)
-				if ((await kindOf(path.dirname(place))) === "folder")
+				if (
+					(await kindOf(path.dirname(place))) === "folder" ||
+					(this.#hasFolder && path.dirname(place) === this.#folder)
+				)
 					return this.#allow(address, place);
 		}
 		throw new Problem(

@@ -33,7 +33,11 @@ const test = plainTest.extend<{ site: Site }>({
 		const folder = await mkdtemp(path.join(tmpdir(), "callie-save-"));
 		await use({
 			folder,
-			write: (name, text) => writeFile(path.join(folder, name), text),
+			write: async (name, text) => {
+				const file = path.join(folder, name);
+				await mkdir(path.dirname(file), { recursive: true });
+				await writeFile(file, text);
+			},
 			read: (name) => readFile(path.join(folder, name), "utf8"),
 			callie: (...args) =>
 				new Promise((done) => {
@@ -186,6 +190,10 @@ random.random()
 6 * 7
 \`\`\`
 
+\`\`\`python run hide-output ${PYODIDE}
+1 / 0
+\`\`\`
+
 \`\`\`python run ${PYODIDE}
 input("Moon? ")
 \`\`\`
@@ -197,12 +205,60 @@ input("Moon? ")
 a.md:9: skipped, because it runs on localhost:9. Save its output by hand.
 a.md:13: kept as you wrote it
 a.md:22: skipped, because it has hide-output
-a.md:26: not saved: it asks a question with input(), and nobody is there to answer.
+a.md:26: skipped, because it has hide-output. When it runs, it fails: ZeroDivisionError: division by zero
+a.md:30: not saved: it asks a question with input(), and nobody is there to answer.
   Write its output by hand, and add keep to that.
 
-5 blocks: 3 skipped, 2 with a problem.`);
+6 blocks: 4 skipped, 2 with a problem.`);
 	expect(code).toBe(1);
 	expect(await site.read("a.md")).toBe(source);
+});
+
+test("takes out an output that hide-output hides", async ({ site }) => {
+	const block = `\`\`\`python run hide-output ${PYODIDE}\n6 * 7\n\`\`\`\n`;
+	await site.write("a.md", `${block}\n\`\`\`output\n42\n\`\`\`\n`);
+	const checked = await site.callie("save", "--check", "a.md");
+	expect(checked.said).toContain("a.md:1: out of date. It has hide-output");
+	expect(checked.code).toBe(1);
+	const { code, said } = await site.callie("save", "a.md");
+	expect(said).toContain("a.md:1: took out its output");
+	expect(code).toBe(0);
+	expect((await site.read("a.md")).trim()).toBe(block.trim());
+});
+
+test("finds files by a pattern, and creates the folder for figures", async ({
+	site,
+}) => {
+	const figure = `\`\`\`python run packages=matplotlib ${PYODIDE}\nimport matplotlib.pyplot as plt\nplt.plot([1, 2])\n\`\`\`\n`;
+	await site.write("posts/a.md", figure);
+	await site.write(
+		"posts/2026/b.md",
+		`\`\`\`python run ${PYODIDE}\n2\n\`\`\`\n`,
+	);
+	await site.write("posts/node_modules/c.md", "```python run\n3\n```\n");
+	const save = ["save", "posts/**/*.md", "--figures", "public/images"];
+	const checked = await site.callie(...save, "--check");
+	expect(checked.said).toContain("2 blocks: 2 out of date.");
+	expect((await site.callie("save", "public/*.md")).said).toContain(
+		"No files match public/*.md.",
+	);
+	const { code, said } = await site.callie(...save);
+	expect(said).toContain("2 blocks: 2 saved.");
+	expect(code).toBe(0);
+	expect(await site.read("posts/a.md")).toContain(
+		'src="/images/a-figure-1.png"',
+	);
+	expect(await site.read("public/images/a-figure-1.png")).toContain("PNG");
+	expect((await site.callie(...save, "--check")).code).toBe(0);
+});
+
+test("runs a page in a hidden folder", async ({ site }) => {
+	await site.write(
+		".site/a.html",
+		`<script type="module" src="http://localhost:4173/dist/callie.js"></script>\n<callie-py pyodide-src="http://localhost:4173/pyodide/">6 * 7</callie-py>\n`,
+	);
+	const { said } = await site.callie("save", ".site/a.html");
+	expect(said).toContain("1 block: 1 saved.");
 });
 
 test("runs the blocks on the page they belong to", async ({ site }) => {

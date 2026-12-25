@@ -34,14 +34,16 @@ one shows into the file. Works on HTML and Markdown. Needs Playwright, and says
 how to get it.
 
 A block with an error stays as it was. So does one that runs on a server, and
-one whose saved output has data-keep.
+one whose saved output has data-keep, or keep in Markdown. One with hide-output
+gets no output.
 
 Options:
   --check           Change nothing. Exit with 1 if any output is out of date.
   --page PAGE       Run the blocks on this page, so figures get its colors. It
                     can be an address, such as http://localhost:4321/moons/, or
                     an HTML file.
-  --figures FOLDER  Put new figures in this folder. The default is next to the file.
+  --figures FOLDER  Put new figures in this folder. The default is next to the
+                    file.
   --root FOLDER     The top folder of your site. The default is where you are,
                     or the folder that a built page loads its files from.
   -h, --help        Show this help.`;

@@ -9,6 +9,7 @@ import { math, mathHtml } from "micromark-extension-math";
 import pack from "../../package.json" with { type: "json" };
 import { dedent, plural } from "../text.ts";
 import { cleanMarkdown, isCleanHtml } from "./clean.ts";
+import { kindOf } from "./files.ts";
 import {
 	type Cell,
 	FAILS,
@@ -17,7 +18,7 @@ import {
 	type Shown,
 } from "./notebook.ts";
 import { Problem } from "./problem.ts";
-import { kindOf, merge } from "./save.ts";
+import { checkFigures, merge } from "./save.ts";
 import { say } from "./say.ts";
 import { addressFrom } from "./server.ts";
 import {
@@ -44,7 +45,7 @@ const isPage = (file: string) => /\.html?$/i.test(file);
 
 /** A release loads Callie from a CDN, and until then the page needs a copy. */
 const RELEASED = !pack.version.includes("-");
-const SCRIPT = RELEASED
+export const SCRIPT = RELEASED
 	? `https://cdn.jsdelivr.net/npm/${pack.name}@${pack.version}/dist/callie.js`
 	: "callie/callie.js";
 
@@ -64,11 +65,7 @@ export async function importNotebook(options: ImportOptions): Promise<true> {
 			`callie can't write ${path.basename(to)}.`,
 			"Name a file that ends in .md or .html.",
 		);
-	if (options.figures && (await kindOf(options.figures)) !== "folder")
-		throw new Problem(
-			`There's no folder called ${options.figures}.`,
-			"Create it, or check what's after --figures.",
-		);
+	await checkFigures(options.figures);
 
 	const cells = readNotebook(notebook, await readFile(notebook, "utf8"));
 	const name =
@@ -220,6 +217,8 @@ class Writer {
 		}
 		const { markdown, removed } = cleanMarkdown(text);
 		text = this.#page ? pageHtml(markdown) : markdown;
+		// Some sites run settings that start with ---js, so those stay words.
+		if (!this.#text) text = text.replace(/^(?=---[ \t]*[a-z])/i, "\\");
 		for (const note of new Set(notes)) this.#note(note);
 		if (removed.length > 0)
 			this.#note(
