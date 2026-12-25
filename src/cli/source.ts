@@ -36,6 +36,8 @@ export interface SourceBlock {
 	saved: Output[];
 	/** The author marked the saved output to stay as it is. */
 	keep: boolean;
+	/** The block starts without output, so there's none to save. */
+	hidden: boolean;
 	/** It's in a paragraph, which ends where a <pre> starts, so output can't go in it. */
 	inText: boolean;
 	/** Where each saved output is now, or the one place where they'd go. */
@@ -278,6 +280,7 @@ function readTags(
 			keep: outputs.some(
 				(output) => attribute(output, "data-keep") !== undefined,
 			),
+			hidden: attribute(tag, "hide-output") !== undefined,
 			places,
 			write(all) {
 				// Markdown ends HTML at a blank line, and reads deep indents as code.
@@ -381,6 +384,7 @@ function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
 					(output.type === "code" && /\bkeep\b/.test(output.meta ?? "")) ||
 					(output.type === "html" && /^<[^>]*\sdata-keep\b/.test(output.value)),
 			),
+			hidden: fence.attributes.some(([name]) => name === "hide-output"),
 			inText: false,
 			places: outputs.length > 0 ? outputs.map(span) : [[to, to]],
 			write(all) {

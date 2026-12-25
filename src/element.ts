@@ -331,8 +331,9 @@ export class CalliePy extends Base {
 			];
 	}
 
-	/** The author's saved output: whatever has slot="output". */
+	/** The author's saved output, unless they'd rather start without it. */
 	#saved(): Element[] {
+		if (this.hasAttribute("hide-output")) return [];
 		return [...this.children].filter((child) => child.slot === "output");
 	}
 
@@ -721,10 +722,8 @@ export class CalliePy extends Base {
 		const written = (this.getAttribute("figure-alt") ?? "")
 			.split("|")
 			.map((text) => text.trim());
-		const images = this.#saved().flatMap((element) =>
-			element instanceof HTMLImageElement
-				? [element]
-				: [...element.querySelectorAll("img")],
+		const images = this.querySelectorAll<HTMLImageElement>(
+			'img[slot="output"], [slot="output"] img',
 		);
 		const alt = written[this.#figures] || images[this.#figures]?.alt || "";
 		this.#figures++;
@@ -755,8 +754,7 @@ export class CalliePy extends Base {
 		const note = document.createElement("p");
 		note.className = "note problem";
 		note.setAttribute("part", "note problem");
-		const kept = this.#output.element.querySelector(".output-label");
-		note.textContent = kept
+		note.textContent = this.#output.saved
 			? `${message} The saved output is still below.`
 			: message;
 		this.#output.element.prepend(note);

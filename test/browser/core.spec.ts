@@ -12,7 +12,8 @@ test("runs, runs again, takes an edit, and resets", async ({ page }) => {
 	);
 	const { run, code, output, reset, stop, host } = parts(page);
 
-	await expect(output).toHaveText("Saved outputIo\n2");
+	await expect(output).toHaveText("Io\n2");
+	await expect(output).toHaveAccessibleName("Saved output");
 	await run.click();
 	await expect(stop).toBeVisible();
 	await expect(output).toHaveText("Io\n2");
@@ -26,9 +27,11 @@ test("runs, runs again, takes an edit, and resets", async ({ page }) => {
 	await expect(host.locator(".cm-content")).toBeVisible();
 	await run.click();
 	await expect(output).toHaveText("Callisto\n8");
+	await expect(output).toHaveAccessibleName("Output");
 
 	await reset.click();
-	await expect(output).toHaveText("Saved outputIo\n2");
+	await expect(output).toHaveText("Io\n2");
+	await expect(output).toHaveAccessibleName("Saved output");
 	await expect(code).toHaveText('name = "Io"print(name)len(name)');
 	await run.click();
 	await expect(output).toHaveText("Io\n2");
@@ -369,6 +372,25 @@ test("display() shows values before the code ends", async ({ page }) => {
 	).toBeVisible();
 });
 
+for (const [name, attributes, saved] of [
+	["hide-output starts a block", "hide-output", '<pre slot="output">42</pre>'],
+	["an empty output starts a block", "", '<pre slot="output"></pre>'],
+] as const)
+	test(`${name} with only its code`, async ({ page }) => {
+		await open(page, block("6 * 7", attributes, saved));
+		const { run, output, reset } = parts(page);
+		await expect(output).toBeHidden();
+		await run.click();
+		await expect(output).toHaveText("42");
+		await reset.click();
+		await expect(output).toBeHidden();
+		// There's nothing saved to mention, either.
+		await page.route("**/pyodide.asm.wasm", (route) => route.abort());
+		await page.reload();
+		await run.click();
+		await expect(output).toHaveText(/Run to try again\.$/);
+	});
+
 test("keeps the saved output when Python can't download", async ({ page }) => {
 	await page.route("**/pyodide.asm.wasm", (route) => route.abort());
 	await open(
@@ -379,7 +401,8 @@ test("keeps the saved output when Python can't download", async ({ page }) => {
 	await run.click();
 	await expect(output).toContainText("Couldn't download Python.");
 	await expect(output).toContainText("The saved output is still below.");
-	await expect(output).toContainText("Saved output2");
+	await expect(output).toContainText("The saved output is still below.2");
+	await expect(output).toHaveAccessibleName("Saved output");
 	await expect(code).toHaveValue("1 + 1");
 
 	// The connection comes back, and Run works without a reload.

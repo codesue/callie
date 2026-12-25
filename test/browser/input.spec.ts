@@ -113,7 +113,7 @@ test("says so where input() can't work, and keeps the saved output", async ({
 	if (!saved || !unsaved || !last) throw new Error("Missing blocks");
 	await saved.run.click();
 	await expect(saved.output).toHaveText(
-		`${CANT} The saved output is still below.Saved outputWhich one? Io`,
+		`${CANT} The saved output is still below.Which one? Io`,
 	);
 	await expect(saved.spoken).toContainText(CANT);
 	await unsaved.run.click();

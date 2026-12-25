@@ -5,10 +5,10 @@
  */
 
 :host {
-	--_accent: var(--callie-accent, var(--bartleby-teal));
+	--_accent: var(--callie-accent, var(--bartleby-plum));
 	--_soft: var(
 		--callie-accent-soft,
-		var(--callie-accent, var(--bartleby-teal-soft))
+		var(--callie-accent, var(--bartleby-plum-soft))
 	);
 	--_ink: var(--callie-ink, var(--bartleby-ink));
 	--_muted: var(--callie-ink-muted, var(--bartleby-ink-muted));
@@ -426,17 +426,8 @@ button:hover {
 	line-height: var(--callie-leading-code, var(--bartleby-leading-code));
 }
 
-.output-label {
-	margin-block-end: calc(var(--_space) * 0.25);
-	color: var(--_muted);
-}
-
 .output > * + * {
 	margin-block-start: calc(var(--_space) * 0.5);
-}
-
-.output > .output-label + * {
-	margin-block-start: 0;
 }
 
 .output img,

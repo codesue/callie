@@ -8,7 +8,7 @@ Every color, font, size, and radius is a custom property. One line changes the a
 
 ```css
 callie-py {
-  --callie-accent: light-dark(#844c9e, #cda6dd);
+  --callie-accent: light-dark(#1f7a6c, #86d1c3);
 }
 ```
 
@@ -22,8 +22,8 @@ Callie reads only names that start with `--callie-`. Names such as `--accent` me
 
 | Property | What it colors | Default |
 | --- | --- | --- |
-| `--callie-accent` | Keywords, strings, the word Run, and focus outlines | Teal |
-| `--callie-accent-soft` | The tint of the Run line, its download fill, and selected text | The accent, or soft teal if you set neither |
+| `--callie-accent` | Keywords, strings, the word Run, and focus outlines | Plum |
+| `--callie-accent-soft` | The tint of the Run line, its download fill, and selected text | The accent, or soft plum if you set neither |
 | `--callie-ink` | Code and output | Ink |
 | `--callie-ink-muted` | Labels, messages, comments, and quiet buttons | Muted ink |
 | `--callie-surface` | The panel and the token field | Warm off-white |
@@ -101,7 +101,7 @@ callie-py::part(run) {
 | `run`, `stop`, `reset`, `copy` | One button. Run becomes Stop while code runs, and Reset shows up when there's something to put back. |
 | `status`, `progress` | The message on the line, and the download that fills it |
 | `ask`, `confirm`, `cancel` | The question before code goes to a server, and its buttons |
-| `output`, `output-label` | The output, and the words "Saved output" |
+| `output`, `saved` | The output, and the output your page came with, before anyone presses Run |
 | `output-text`, `stdout`, `stderr`, `value`, `traceback`, `error` | Kinds of text in it. `error` is the line that names the error. |
 | `question`, `prompt`, `answer`, `enter` | What `input()` asks, the field for the answer, and its button |
 | `figure`, `rich` | Figures, and the frame around rich HTML |

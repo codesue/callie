@@ -140,7 +140,7 @@ export async function runBlock(page: Page, index: number): Promise<Run> {
 			const { html, others } = plainHtml(item.html);
 			if (others.length > 0)
 				problems.push(
-					`its HTML has <${others.join(">, <")}>, which callie doesn't save. Save it by hand, with data-keep on it.`,
+					`its HTML has <${others.join(">, <")}>, which callie doesn't save.`,
 				);
 			return { kind: "html", html };
 		}),
@@ -190,7 +190,7 @@ async function runInPage({
 	clearTimeout(timer);
 	if (asks)
 		return answer(
-			"it asks a question with input(). Write its output by hand, with data-keep on it.",
+			"it asks a question with input(), and nobody is there to answer.",
 		);
 	if (late)
 		return answer(`it was still running after ${longest / 1000} seconds.`);
@@ -199,10 +199,11 @@ async function runInPage({
 	let failed = false;
 	const output = block.shadowRoot?.querySelector("[part~=output]");
 	const status = block.shadowRoot?.querySelector("[part~=status]")?.textContent;
+	const saved = output?.part.contains("saved");
 	for (const item of output?.children ?? []) {
 		const has = (part: string) => item.part.contains(part);
 		if (has("problem")) return answer(item.textContent ?? "");
-		if (has("output-label")) return answer(status || "it didn't run.");
+		if (saved) return answer(status || "it didn't run.");
 		if (has("traceback")) {
 			failed = true;
 			problems.push(item.querySelector("[part~=error]")?.textContent ?? "");

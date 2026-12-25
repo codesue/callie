@@ -4,7 +4,7 @@
 
 /** What a <callie-py> tag takes, so a typo gets noticed. */
 const ATTRIBUTES = new Set(
-	"packages session label figure-alt readonly rich-output theme bare runtime binder binder-url jupyter-url pyodide-src id class".split(
+	"packages session label figure-alt readonly hide-output rich-output theme bare runtime binder binder-url jupyter-url pyodide-src id class".split(
 		" ",
 	),
 );

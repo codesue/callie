@@ -142,6 +142,7 @@ For each block that changed, you see where it is and the first line that differs
 - A block that runs on a server. Your code isn't sent there.
 - A `<callie-py>` in the middle of a paragraph, which can't hold saved output. Put the tag on lines of its own.
 - A block that asks something with `input()`, because nobody is there to answer.
+- A block with `hide-output`, which starts with only its code.
 - Output you want to keep as you wrote it, such as a random number or an error you're explaining. Add `data-keep` to it in HTML, or `keep` in Markdown:
 
 ````markdown

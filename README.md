@@ -2,11 +2,11 @@
 
 Runnable Python code blocks for any web page.
 
-Trying a Python example usually means leaving the page, setting up Python, and pasting the code in. With Callie, readers press Run. They can change the code and run it again, right on your page.
+The best way to understand code is to change it and see what happens. Most pages make that hard. We copy the example, set up Python somewhere else, and lose our place.
 
-You can try a demo on the [project page](https://codesue.github.io/callie/).
+With Callie, we stay on the page. Press Run, change a number, and run it again. You can try it on the [project page](https://codesue.github.io/callie/).
 
-![A loop over Jupiter's moons, with a copy icon in its corner, a teal line that says Run under it, and its saved output](docs/images/block.png)
+![A loop over Jupiter's moons, with a copy icon in its corner, a plum line that says Run under it, and its output](docs/images/block.png)
 
 - The code runs in the reader's browser, so they have nothing to install and you have no server to set up. If you'd rather use one, a block can run on Jupyter or Binder, and it asks before any code leaves the browser.
 - Callie's script is 13 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
@@ -149,6 +149,7 @@ A button above the first runs them all in order, and stops at the first error.
 | `label` | Names the block for screen readers |
 | `figure-alt` | Describes a figure. For several, put a vertical bar between them. |
 | `readonly` | Lets readers run the code but not edit it |
+| `hide-output` | Starts with only the code, so readers can guess before they press Run |
 | `rich-output` | Shows a last value's HTML, such as a pandas table, in a frame that can't run scripts |
 | `theme` | `light` or `dark`. Without it, the block follows the page. |
 | `bare` | Leaves out the default look, so you can bring your own |

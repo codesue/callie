@@ -257,6 +257,9 @@ class FileWork {
 					"This code isn't on the page. Build the page again, or check the address after --page.",
 				);
 				results.push("problem");
+			} else if (block.hidden) {
+				this.#say(block, "skipped, because it has hide-output");
+				results.push("skipped");
 			} else if (block.keep) {
 				this.#say(block, "kept as you wrote it");
 				results.push("skipped");
@@ -315,8 +318,10 @@ class FileWork {
 		const session = sessionOf(block);
 		const earlier = session && this.#failed.get(session);
 		if (session && !earlier) this.#failed.set(session, block.line);
-		if (!/^\w+(?:\.\w+)*: |^\w*(?:Error|Exception)$/.test(problem)) return "";
 		const keep = isMarkdown(this.#file) ? "keep" : "data-keep";
+		if (/^it(?:s HTML has| asks a question) /.test(problem))
+			return `\n  Write its output by hand, and add ${keep} to that.`;
+		if (!/^\w+(?:\.\w+)*: |^\w*(?:Error|Exception)$/.test(problem)) return "";
 		let next = `To show this error on purpose, write it as the output yourself, and add ${keep} to that.`;
 		if (problem.startsWith("ModuleNotFoundError"))
 			next = "Add the package that it comes from to packages.";
@@ -365,7 +370,8 @@ class FileWork {
 	): Promise<Map<SourceBlock, Run>> {
 		const runs = new Map<SourceBlock, Run>();
 		for (const [block, place] of places) {
-			if (onPage[place]?.host || (block.keep && !sessionOf(block))) continue;
+			const stays = block.keep || block.hidden;
+			if (onPage[place]?.host || (stays && !sessionOf(block))) continue;
 			runs.set(block, await runBlock(page, place));
 		}
 		return runs;

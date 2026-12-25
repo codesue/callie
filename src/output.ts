@@ -39,7 +39,6 @@ function make<Tag extends keyof HTMLElementTagNameMap>(
 
 export class OutputView {
 	readonly element = make("div", "output", "output");
-	readonly #label = make("p", "output-label", "output-label");
 	#spoken = "";
 	#news = "";
 	/** Printed text that arrived since the last frame. */
@@ -79,6 +78,11 @@ export class OutputView {
 		return this.#spoken;
 	}
 
+	/** Whether this shows what the author saved, and not a run. */
+	get saved(): boolean {
+		return this.element.part.contains("saved");
+	}
+
 	get empty(): boolean {
 		this.#write();
 		return this.element.childElementCount === 0;
@@ -91,6 +95,7 @@ export class OutputView {
 		this.#length = this.#results = this.#turns = this.#unloaded = 0;
 		this.#cuts.clear();
 		this.element.setAttribute("aria-label", "Output");
+		this.element.part.remove("saved");
 		this.#stream = undefined;
 		this.#spoken = this.#news = this.#waiting = "";
 		this.#drawn.clear();
@@ -122,17 +127,13 @@ export class OutputView {
 		if (this.empty) this.element.hidden = true;
 	}
 
-	/** Shows the output the author saved in the page, labeled as saved. */
+	/** Shows the output the author saved in the page. Only screen readers hear that it's saved. */
 	showSaved(saved: Element[]): void {
 		this.clear();
-		if (saved.length === 0) return;
-		this.#label.textContent = "Saved output";
-		this.element.setAttribute("aria-label", "Saved output");
-		this.element.append(this.#label);
 		for (const element of saved) {
 			if (/^(PRE|SAMP|CODE)$/.test(element.tagName)) {
 				const text = element.textContent?.replace(/^\n|\s+$/g, "");
-				this.element.append(make("pre", "text", "output-text", text));
+				if (text) this.element.append(make("pre", "text", "output-text", text));
 				continue;
 			}
 			// Figures and tables stay the author's own elements, with their alt text.
@@ -141,6 +142,10 @@ export class OutputView {
 			slot.assign(element);
 			if (element.matches("picture")) this.#showPicture(element);
 		}
+		// An author can leave a block without output by keeping an empty one.
+		if (this.element.childElementCount === 0) return;
+		this.element.setAttribute("aria-label", "Saved output");
+		this.element.part.add("saved");
 		this.matchTheme();
 		this.#settle(false);
 	}

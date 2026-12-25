@@ -7,7 +7,7 @@ Choices made while building Callie, with what else was possible. Each is meant t
 - No license until Callie is done. The package says `UNLICENSED` until then.
 - One quiet panel: code, then controls, then output below a hairline.
 - Two quiet tones for code: comments in muted ink, keywords and strings in the accent.
-- Teal by default.
+- Plum by default. It was teal at first. Suzen asked for another one from the descriptions on Bartleby's page, and plum is for things you read, write, or make.
 - A server block says where it runs, and asks once a page before sending any code.
 
 ## Made during the build
@@ -32,7 +32,7 @@ Suzen was away for these.
 - **Text shows the moment it's printed.** Callie used to hold some back during fast loops, and then a loop that hung never showed the rest. The page now does the holding, once a frame.
 - **Rich output has the block's font, but not a web font.** A frame can't use the page's web fonts, so it takes the next font in the list.
 - **The whole line between the code and its output is Run.** Suzen picked it from sketches of four places for the buttons, after turning down a round one. It's a big target on a phone, and it fills with color as Python downloads. `bare` keeps a plain row.
-- **The word Run is darker than the accent, and messages on the line are in full ink.** On its tint, plain teal has a contrast of 4.1 to 1, and small text needs 4.5. The other way is a paler tint, which is hard to see.
+- **The word Run is darker than the accent, and messages on the line are in full ink.** On its tint, a plain teal accent has a contrast of 4.1 to 1, and small text needs 4.5. The other way is a paler tint, which is hard to see.
 - **On touch screens, everything you press is at least 44 pixels tall, even in a `bare` block.** The space around the code counts as part of the field, so a block with one line is easy to tap.
 - **Copy is in the top corner, and Reset is on the Run line.** They used to sit side by side, and it was too easy to press the wrong one. A corner is where most code blocks have Copy. A long first line scrolls clear of it.
 - **Reset shows up after the first run or edit.** Until then there's nothing to put back, so the line is all Run. The other way is to always show it, as p5.js's reference does.
@@ -42,6 +42,8 @@ Suzen was away for these.
 - **Shift+Enter isn't written beside Run.** Suzen found it distracting. The shortcut works, screen readers announce it, and the README names it.
 - **The guides put code straight in the tag, with no `<pre><code>`.** Suzen didn't love writing those by hand. They still work, and Markdown writes them for you. The cost is that plain code runs together on one line until Callie loads, and the README says how to avoid that.
 - **Code can start right after its tag, with the rest indented to match the HTML.** Callie removes that indentation when Python would reject it. `def f():` with one indented line under it could mean either thing, so it stays as it is.
+- **Saved output has no caption.** It used to say "Saved output" above it, and Suzen found that distracting. Screen readers still hear it. If a run fails, the block says that the saved output is below.
+- **With `hide-output`, a block starts with only its code.** Suzen thought of it, so readers can guess before they press Run. The other way is a word that turns saving on, but a block has no output until someone runs `callie save`, so running it is asking for one.
 - **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
 
 ### Run all
@@ -140,13 +142,13 @@ The other way needs no change to Bartleby. A project runs its own script before 
 
 ### The project page
 
-- **The page opens with the problem Callie solves.** It used to open with what Suzen likes. A reader wants to know what it does for them.
+- **The page opens with why running code matters, and speaks to "we" and "you".** Suzen found the last opening boring, and it called the reader "they".
 - **No whimsy.** Suzen would rather get things right and make them intuitive. So the page has no jokes, and numbers you can drag are off the list.
-- **One demo replaced five sections.** The page had eight blocks in a row, and Suzen said that was too much. Figures and looks are choices in the demo now. Shared variables are only in the README.
+- **After the demo, each feature gets a section that looks different.** The page once had eight blocks in a row, and Suzen said that was too much. Then it had only a demo, and that was too little. So there's a Markdown file beside its post, two blocks that share variables, and a list of commands.
+- **The demo starts without output.** Pressing Run shows something new that way. Suzen picked it over a saved output, which showed the same thing twice. The blocks below keep theirs.
 - **The demo shows the HTML for what you pick, and a test runs it on an empty page.** It has to look and run the same there.
 - **That HTML is always in view, with no Copy button.** The demo is for trying Callie, so seeing the block and its HTML together matters more than copying. Its edges line up with the controls and the block. A tab was a close second.
-- **Notes about a block are captions under it.** Each one sits next to what it's about. The download size and what the HTML is for used to be body text.
-- **The demo's HTML is in `scripts/widgets/`, as on Bartleby's page.** In `site/index.md`, markdownlint reads its Python comments as headings.
+- **The demo and the Markdown example are in `scripts/widgets/`, as on Bartleby's page.** In `site/index.md`, markdownlint reads their Python comments as headings.
 
 ### Working on the project
 

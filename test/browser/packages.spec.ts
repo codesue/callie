@@ -96,7 +96,10 @@ test("says plainly when a package can't run in the browser", async ({
 	await expect(heavy.output).toContainText(
 		"tensorflow can't run in the browser. PyPI has no WebAssembly build of it.",
 	);
-	await expect(heavy.output).toContainText("Saved outputsaved");
+	await expect(heavy.output).toContainText(
+		"The saved output is still below.saved",
+	);
+	await expect(heavy.output).toHaveAccessibleName("Saved output");
 	await unknown.run.click();
 	await expect(unknown.output).toContainText(
 		"Couldn't find surely-not-a-real-package-callie on PyPI.",

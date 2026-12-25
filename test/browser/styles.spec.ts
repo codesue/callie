@@ -339,7 +339,8 @@ test("Reset shows up only when there's something to put back", async ({
 	await expect(output).toHaveText("42");
 	await reset.focus();
 	await page.keyboard.press("Enter");
-	await expect(output).toHaveText("Saved output2");
+	await expect(output).toHaveText("2");
+	await expect(output).toHaveAccessibleName("Saved output");
 	await expect(reset).toBeHidden();
 	await expect(run).toBeFocused();
 	// After an edit, in the plain field and then in the fuller editor.
@@ -505,7 +506,7 @@ test("one property changes the accent everywhere", async ({ page }) => {
 		head: "<style>callie-py { --callie-accent: #844c9e; }</style>",
 	});
 	expect(await computed(page, ".token-string", "color")).toBe(
-		"rgb(132, 76, 158)",
+		"rgb(31, 122, 108)",
 	);
 	const { run } = parts(page);
 	expectColor((await painted(run))[0], tint([247, 246, 243], [132, 76, 158]));
@@ -584,7 +585,7 @@ test("has the Bartleby look on any page, in the page's color scheme", async ({
 }) => {
 	const light = "rgb(247, 246, 243)";
 	const dark = "rgb(48, 45, 41)";
-	const TEAL: Color = [95, 184, 168];
+	const PLUM: Color = [184, 139, 201];
 	await page.emulateMedia({ colorScheme: "dark" });
 	await open(
 		page,
@@ -596,10 +597,10 @@ test("has the Bartleby look on any page, in the page's color scheme", async ({
 	await page.addStyleTag({ content: ":root { color-scheme: light dark; }" });
 	expect(await computed(page, ".block", "background-color")).toBe(dark);
 	expect(await computed(page, ".block", "background-color", 2)).toBe(light);
-	expectColor((await painted(parts(page, 0).run))[0], tint([48, 45, 41], TEAL));
+	expectColor((await painted(parts(page, 0).run))[0], tint([48, 45, 41], PLUM));
 	expectColor(
 		(await painted(parts(page, 2).run))[0],
-		tint([247, 246, 243], TEAL),
+		tint([247, 246, 243], PLUM),
 	);
 });
 
@@ -610,11 +611,11 @@ test("follows a Bartleby page's live accent and theme", async ({ page }) => {
 	const string = () => computed(page, ".token-string", "color");
 	const panel = () => computed(page, ".block", "background-color");
 	expectColor(await run(), tint([247, 246, 243], [111, 160, 216]));
-	await root.evaluate((html) => html.setAttribute("data-accent", "plum"));
-	expectColor(await run(), tint([247, 246, 243], [184, 139, 201]));
-	expect(await string()).toBe("rgb(132, 76, 158)");
+	await root.evaluate((html) => html.setAttribute("data-accent", "teal"));
+	expectColor(await run(), tint([247, 246, 243], [95, 184, 168]));
+	expect(await string()).toBe("rgb(31, 122, 108)");
 	await root.evaluate((html) => html.setAttribute("data-theme", "dark"));
-	expect(await string()).toBe("rgb(205, 166, 221)");
+	expect(await string()).toBe("rgb(134, 209, 195)");
 	expect(await panel()).toBe("rgb(48, 45, 41)");
 	await root.evaluate((html) => html.style.setProperty("--surface", "red"));
 	expect(await panel()).toBe("rgb(255, 0, 0)");

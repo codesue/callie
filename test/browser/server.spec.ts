@@ -53,7 +53,8 @@ test("says where code runs, and asks before sending any", async ({ page }) => {
 	await expect(yes).toBeFocused();
 	await first.host.getByRole("button", { name: "Cancel" }).click();
 	await expect(first.run).toBeFocused();
-	await expect(first.output).toHaveText("Saved outputsaved");
+	await expect(first.output).toHaveText("saved");
+	await expect(first.output).toHaveAccessibleName("Saved output");
 	expect(requests.filter((url) => url.startsWith(JUPYTER))).toEqual([]);
 
 	await first.run.click();
@@ -86,7 +87,8 @@ test("asks again when a token is wrong, or stops asking", async ({ page }) => {
 	await expect(output).toContainText(
 		"localhost:8890 needs a token to run code.",
 	);
-	await expect(output).toContainText("Saved outputsaved");
+	await expect(output).toContainText("The saved output is still below.saved");
+	await expect(output).toHaveAccessibleName("Saved output");
 
 	await run.click();
 	await host.getByRole("textbox", { name: "Token" }).fill(TOKEN);
@@ -238,7 +240,8 @@ test("refuses a server address with a token in it", async ({ page }) => {
 	await expect(output).toContainText(
 		"This page's server address has a secret in it, so Callie won't use it.",
 	);
-	await expect(output).toContainText("Saved outputsaved");
+	await expect(output).toContainText("The saved output is still below.saved");
+	await expect(output).toHaveAccessibleName("Saved output");
 });
 
 test("falls back to the saved output when a server can't be reached", async ({
@@ -249,7 +252,8 @@ test("falls back to the saved output when a server can't be reached", async ({
 	await run.click();
 	await host.getByRole("button", { name: "Run on localhost:1" }).click();
 	await expect(output).toContainText("Couldn't reach localhost:1.");
-	await expect(output).toContainText("Saved outputsaved");
+	await expect(output).toContainText("The saved output is still below.saved");
+	await expect(output).toHaveAccessibleName("Saved output");
 });
 
 test("gives up on a server that goes quiet", async ({ page }) => {
@@ -267,7 +271,8 @@ test("gives up on a server that goes quiet", async ({ page }) => {
 	await expect(status).toHaveText("Connecting to localhost:8890");
 	await page.clock.fastForward(31_000);
 	await expect(output).toContainText("localhost:8890 isn't answering.");
-	await expect(output).toContainText("Saved outputsaved");
+	await expect(output).toContainText("The saved output is still below.saved");
+	await expect(output).toHaveAccessibleName("Saved output");
 	await expect(run).toBeVisible();
 });
 
@@ -349,7 +354,8 @@ test("starts a server through Binder", async ({ page }) => {
 	await expect(status).toHaveText(
 		"Building this page's environment on localhost:4173",
 	);
-	await expect(output).toHaveText("Saved outputsaved");
+	await expect(output).toHaveText("saved");
+	await expect(output).toHaveAccessibleName("Saved output");
 	await expect(output).toHaveText("42");
 });
 
@@ -362,7 +368,8 @@ test("can stop while Binder starts", async ({ page }) => {
 	await page.waitForTimeout(450);
 	await stop.click();
 	await expect(status).toHaveText("Stopped");
-	await expect(output).toHaveText("Saved outputsaved");
+	await expect(output).toHaveText("saved");
+	await expect(output).toHaveAccessibleName("Saved output");
 });
 
 for (const [repo, message] of [
@@ -381,6 +388,7 @@ for (const [repo, message] of [
 		await run.click();
 		await host.getByRole("button", { name: "Run on localhost:4173" }).click();
 		await expect(output).toContainText(message);
-		await expect(output).toContainText("Saved outputsaved");
+		await expect(output).toContainText("The saved output is still below.saved");
+		await expect(output).toHaveAccessibleName("Saved output");
 	});
 }
