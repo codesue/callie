@@ -23,6 +23,8 @@ const COPIED_FOR = 2000;
 
 const TEMPLATE = `
 <div class="block" part="block" role="group">
+<button class="all" part="button run-all" type="button" hidden><span></span> <span class="fact" part="session"></span></button>
+<div class="top">
 <p class="about" part="about" hidden></p>
 <button class="copy" part="button copy" type="button" title="Copy">
 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -33,6 +35,7 @@ const TEMPLATE = `
 <div class="code" part="code">
 <pre class="source under" part="source" aria-hidden="true"></pre>
 <textarea class="input" part="input" aria-label="Python code" aria-describedby="hint" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" rows="1"></textarea>
+</div>
 </div>
 <div class="toolbar" part="toolbar">
 <button class="run" part="button run" type="button" aria-keyshortcuts="Shift+Enter">Run</button>
@@ -88,6 +91,12 @@ export class CalliePy extends Base {
 	#session: string | undefined;
 	#controller: AbortController | undefined;
 	#finished: Promise<void> = Promise.resolve();
+	/** How the latest run ended. Undefined if the reader said no to it. */
+	#result: RunResult | undefined;
+	/** Set on a session's first block while it runs them all. */
+	#stopAll: AbortController | undefined;
+	/** What Run all says beside it, when there's news. */
+	#allNews = "";
 	/** Whether this block has run in its session since Python last started. */
 	#ran = false;
 	#figures = 0;
@@ -98,6 +107,7 @@ export class CalliePy extends Base {
 	#output = new OutputView();
 
 	#block!: HTMLElement;
+	#all!: HTMLButtonElement;
 	#about!: HTMLElement;
 	#copy!: HTMLButtonElement;
 	#code!: HTMLElement;
@@ -130,7 +140,9 @@ export class CalliePy extends Base {
 		this.#leaveSession();
 		// Moving a block disconnects it for a moment. Only a removed block stops.
 		queueMicrotask(() => {
-			if (!this.isConnected) this.stop();
+			if (this.isConnected) return;
+			this.#stopAll?.abort();
+			this.stop();
 		});
 	}
 
@@ -242,6 +254,7 @@ export class CalliePy extends Base {
 		const find = <Kind extends HTMLElement>(selector: string) =>
 			root.querySelector(selector) as Kind;
 		this.#block = find(".block");
+		this.#all = find(".all");
 		this.#about = find(".about");
 		this.#copy = find(".copy");
 		this.#code = find(".code");
@@ -268,6 +281,11 @@ export class CalliePy extends Base {
 			if (event.detail > 1) return;
 			if (this.#controller) this.stop();
 			else this.run();
+		});
+		this.#all.addEventListener("click", (event) => {
+			if (event.detail > 1) return;
+			if (this.#stopAll) this.#stopAll.abort();
+			else this.#runAll();
 		});
 		// layout.css gives the output a transition too short to see, so this fires
 		// when its text changes color, whatever the reason.
@@ -366,8 +384,11 @@ export class CalliePy extends Base {
 		const place = this.#place();
 		if (place && place.kind !== "pyodide")
 			facts.push(["place", `Runs on ${place.host}`]);
-		if (this.#session) {
-			const others = this.#members().length - 1;
+		const members = this.#members();
+		const first = members.length > 1 && members[0] === this;
+		this.#describeAll(first ? members.length : 0);
+		if (this.#session && !first) {
+			const others = members.length - 1;
 			facts.push([
 				"session",
 				others > 0
@@ -394,6 +415,25 @@ export class CalliePy extends Base {
 		this.#editor?.setReadOnly(this.#input.readOnly);
 	}
 
+	/** The line on a session's first block that runs them all. */
+	#describeAll(count: number): void {
+		this.#all.hidden = count === 0;
+		const [label, fact] = this.#all.children as unknown as HTMLElement[];
+		if (!label || !fact) return;
+		label.textContent = this.#stopAll ? "Stop all" : runAllLabel(count);
+		fact.textContent =
+			count === 0
+				? ""
+				: this.#allNews || `They share variables (${this.#session})`;
+		this.#all.classList.toggle("stop", this.#stopAll !== undefined);
+	}
+
+	/** Puts news beside Run all. With none, it says what the blocks share. */
+	#sayAll(news: string): void {
+		this.#allNews = news;
+		this.#describe();
+	}
+
 	#place(): Place | undefined {
 		try {
 			return placeFor(this);
@@ -404,9 +444,33 @@ export class CalliePy extends Base {
 
 	// ---------- Running ----------
 
+	/** Runs the session's blocks in order, until one doesn't finish. */
+	async #runAll(): Promise<void> {
+		const blocks = this.#members();
+		this.#stopAll = new AbortController();
+		const { signal } = this.#stopAll;
+		let last = "";
+		for (const [i, block] of blocks.entries()) {
+			this.#sayAll(`Running ${i + 1} of ${blocks.length}`);
+			const stop = () => block.stop();
+			signal.addEventListener("abort", stop);
+			await block.run();
+			signal.removeEventListener("abort", stop);
+			if (block.#result === "done" && !signal.aborted) continue;
+			// Saying no to a server isn't news.
+			if (block.#result) last = `Stopped at block ${i + 1}`;
+			break;
+		}
+		this.#stopAll = undefined;
+		this.#sayAll(last);
+		if (last) this.#speak(last);
+	}
+
 	async #runNow(signal: AbortSignal): Promise<void> {
 		this.#output.element.querySelector(".problem")?.remove();
-		let result: RunResult = "failed";
+		this.#result = "failed";
+		const [first] = this.#members();
+		if (first && !first.#stopAll) first.#sayAll("");
 		try {
 			const place = this.#place();
 			if (!place) {
@@ -414,13 +478,14 @@ export class CalliePy extends Base {
 				return;
 			}
 			if (!(await this.#agreed(place, signal))) {
+				this.#result = undefined;
 				this.#say(null);
 				return;
 			}
 			this.#setState("loading");
 			this.#colors = colorsOf(this.#output.element);
 			const runtime = await runtimeFor(place, () => stateLost(place));
-			result = await runtime.run(
+			this.#result = await runtime.run(
 				{
 					code: this.code,
 					filename: this.#session
@@ -437,7 +502,7 @@ export class CalliePy extends Base {
 					askToken: (host, again) => this.#askToken(host, again, signal),
 				},
 			);
-			this.#finish(result);
+			this.#finish(this.#result);
 		} catch (error) {
 			console.warn("Callie couldn't load the rest of itself.", error);
 			this.#problem(
@@ -590,7 +655,7 @@ export class CalliePy extends Base {
 		const earlier = members.slice(0, members.indexOf(this));
 		if (type === "NameError" && earlier.some((block) => !block.#ran))
 			return [
-				"This block shares variables with others. Run the ones above it first.",
+				`This block uses variables from the ones above it. To run them in order, press ${runAllLabel(members.length)} on the first one.`,
 			];
 		return [];
 	}
@@ -848,6 +913,9 @@ export class CalliePy extends Base {
 		this.#spoken.textContent = text;
 	}
 }
+
+const runAllLabel = (count: number) =>
+	count === 2 ? "Run both" : `Run all ${count}`;
 
 /** Whether any session had variables when Python last restarted. */
 let variablesLost = false;

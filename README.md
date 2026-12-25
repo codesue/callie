@@ -136,6 +136,8 @@ Each block starts fresh every time it runs. To share variables between blocks, g
 <callie-py session="moons">365 / days</callie-py>
 ```
 
+The first of them gets a line on top that runs them all in order, and stops at the first error.
+
 ### Attributes
 
 | Attribute | What it does |

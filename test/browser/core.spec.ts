@@ -233,14 +233,15 @@ test("shares variables within a session and says so", async ({ page }) => {
 	);
 	const [define, use, alone, other] = [0, 1, 2, 3].map((n) => parts(page, n));
 	if (!define || !use || !alone || !other) throw new Error("Missing blocks");
-	await expect(define.host).toContainText(
+	await expect(define.host).toContainText("They share variables (math)");
+	await expect(use.host).toContainText(
 		"Shares variables with 1 other block (math)",
 	);
-	await expect(alone.host).not.toContainText("Shares variables");
+	await expect(alone.host).not.toContainText(/shares? variables/i);
 
 	await use.run.click();
 	await expect(use.output).toContainText(
-		"This block shares variables with others. Run the ones above it first.",
+		"This block uses variables from the ones above it. To run them in order, press Run both on the first one.",
 	);
 	await define.run.click();
 	await expect(define.status).toHaveText("Done, with nothing to show");

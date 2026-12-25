@@ -171,6 +171,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 		for (const look of ["Default", "Docs", "Bare"])
 			for (const theme of ["Day", "Night"]) {
 				await choose(page, ["Look", look], ["Theme", theme]);
+				// Output takes its new color over 1 ms, which is how a block notices.
+				await page.evaluate(
+					() =>
+						new Promise((done) =>
+							requestAnimationFrame(() => setTimeout(done, 100)),
+						),
+				);
 				const { violations } = await new AxeBuilder({ page }).analyze();
 				expect(violations, `${look}, ${theme}`).toEqual([]);
 				const overflow = await page.evaluate(

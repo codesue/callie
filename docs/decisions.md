@@ -42,6 +42,14 @@ Suzen was away for these.
 - **Code can start right after its tag, with the rest indented to match the HTML.** Callie removes that indentation when Python would reject it. `def f():` with one indented line under it could mean either thing, so it stays as it is.
 - **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
 
+### Run all
+
+- **Run all is the top line of a session's first block.** Suzen picked it from sketches of three places. Readers meet it before the blocks it runs, and the code sits between it and Run.
+- **Copy moves down to the code when that line is there.** They do different things, so they don't share a corner.
+- **With two blocks, it says "Run both".** "Run all 2" reads like a typo.
+- **It stops at the first block that doesn't finish, and says which one.** That block may be off the screen, so the line says "Stopped at block 2". Scrolling to it would move the reader's place.
+- **It keeps variables from earlier runs.** The other way is to restart Python first, as "Restart and run all" does in a notebook. That takes a few seconds, and clears every other session on the page.
+
 ### Figures
 
 - **Figures are drawn in the block's ink, on a clear background.** Callie changes Matplotlib's settings before the code runs, so the code can still change them. The other way is to invert the picture afterward, which would change the data's colors too.

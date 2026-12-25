@@ -764,8 +764,9 @@ test("counts only blocks that really share variables", async ({ page }) => {
 	await parts(page, 1).host.evaluate((element) =>
 		element.removeAttribute("jupyter-url"),
 	);
-	for (const index of [0, 1])
-		await expect(about(index)).toHaveText(
-			"Shares variables with 1 other block (a)",
-		);
+	await expect(parts(page, 0).host.locator(".all")).toHaveText(
+		"Run both They share variables (a)",
+	);
+	await expect(about(0)).toBeHidden();
+	await expect(about(1)).toHaveText("Shares variables with 1 other block (a)");
 });

@@ -39,7 +39,7 @@ These color one place each, and fall back to the ones above:
 | `--callie-code-ink`, `--callie-code-background` | The code |
 | `--callie-color-comment`, `--callie-color-keyword`, `--callie-color-string`, `--callie-color-number`, `--callie-color-function` | One kind of code |
 | `--callie-toolbar-background` | The line under the code, behind Run and Reset |
-| `--callie-run-ink`, `--callie-run-background` | Run, and the button that agrees to send code to a server |
+| `--callie-run-ink`, `--callie-run-background` | Run, Run all, and the button that agrees to send code to a server |
 | `--callie-stop-ink`, `--callie-stop-background` | Stop |
 | `--callie-button-ink`, `--callie-button-ink-hover`, `--callie-button-background` | Reset, Copy, and Cancel |
 | `--callie-output-ink`, `--callie-output-background` | The output |
@@ -94,6 +94,7 @@ callie-py::part(run) {
 | Part | What it is |
 | --- | --- |
 | `block` | The whole panel |
+| `run-all` | The line on top of a session's first block that runs them all |
 | `about` | The line above the code that says what it shares and where it runs |
 | `code`, `source`, `input` | The code's box, the colored code in it, and the field on top of that |
 | `toolbar`, `button` | The line under the code, and every button |
