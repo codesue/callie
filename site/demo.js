@@ -9,8 +9,8 @@ const written = document.getElementById("written");
 const caption = demo.querySelector("figcaption");
 
 const SIZES = {
-	text: "Plain Python, no packages.",
-	figure: "NumPy and Matplotlib add 13 MB.",
+	text: "Python is a 6 MB download, about the size of a high-resolution photo.",
+	figure: "NumPy and Matplotlib add 13 MB, about the size of two more photos.",
 };
 
 /** Bartleby's accents, as one line of CSS each. Plum is Callie's default. */

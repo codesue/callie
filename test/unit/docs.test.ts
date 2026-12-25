@@ -1,6 +1,5 @@
 // What the docs say about sizes, versions, and each other.
 
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +17,7 @@ const DOCS = [
 		.filter((name) => name.endsWith(".md"))
 		.map((name) => `docs/${name}`),
 ];
-const everywhere = DOCS.map(read).join("\n");
+const everywhere = [...DOCS, "site/demo.js"].map(read).join("\n");
 /** Every number that a pattern finds in the docs, once each. */
 const said = (pattern: RegExp) => [
 	...new Set([...everywhere.matchAll(pattern)].map(([, number]) => number)),
@@ -76,14 +75,3 @@ it("has a page or a heading behind every link to this repo", () => {
 	}
 	expect(links).toBeGreaterThan(30);
 });
-
-// The release takes this file out, after it applies it.
-it.runIf(existsSync(path.join(root, "first-release.patch")))(
-	"can still apply the patch for the first release",
-	() => {
-		execFileSync("git", ["apply", "--check", "first-release.patch"], {
-			cwd: root,
-			stdio: "pipe",
-		});
-	},
-);

@@ -16,13 +16,7 @@ bartleby add github
 
 npm can't trust a workflow until the package exists, so we publish the first version to npm by hand. `bartleby release` prints the command. Pushing the tag still starts the workflow, and its npm job fails for that version.
 
-For 0.1.0 only, take out the text that says Callie isn't on npm. Do it after you set the version, and commit it with the release:
-
-```sh
-git apply first-release.patch
-git rm --quiet first-release.patch
-git add --update
-```
+The Install sections of `README.md` and `site/index.md` say that Callie isn't on npm yet. After you set the version, change both to install it from npm or load it from the CDN. Commit them with the release.
 
 ## After the first release
 
