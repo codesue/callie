@@ -91,7 +91,7 @@
 		"@types/node": "24.19.5",
 		"esbuild": "0.28.2",
 		"html-validate": "11.30.0",
-		"katex": "0.16.47",
+		"katex": "0.19.2",
 		"markdownlint-cli2": "0.25.0",
 		"mdast-util-from-markdown": "2.1.0",
 		"micromark": "4.0.3",
@@ -103,6 +103,7 @@
 		"vitest": "5.1.2"
 	},
 	"overrides": {
+		"katex": "$katex",
 		"playwright-core": "1.63.0"
 	}
 }
