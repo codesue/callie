@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { block, expect, open, parts, test, type } from "./helpers.ts";
 
 test("runs, runs again, takes an edit, and resets", async ({ page }) => {
@@ -462,6 +463,25 @@ test("works under a strict content security policy", async ({ page }) => {
 	expect(refused).toEqual([]);
 });
 
+test("says why when the browser won't start Python", async ({ page }) => {
+	await open(page, block("6 * 7"), {
+		head: `<meta http-equiv="content-security-policy" content="worker-src 'none'">`,
+	});
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toContainText("add worker-src blob:");
+
+	// Whether a page that's open as a file can start Python is up to the browser.
+	const file = test.info().outputPath("page.html");
+	await writeFile(
+		file,
+		`<!DOCTYPE html><meta name="callie-pyodide-src" content="http://localhost:4173/pyodide/"><script type="module" src="http://localhost:4173/dist/callie.js"></script>${block("6 * 7")}`,
+	);
+	await page.goto(pathToFileURL(file).href);
+	await run.click();
+	await expect(output).toContainText(/^42$|open as a file/);
+});
+
 test("can be made and run from JavaScript", async ({ page }) => {
 	await open(page, "<div id=here></div>");
 	const found = await page.evaluate(async () => {
@@ -599,7 +619,9 @@ test("the README's whole page works, and fits a phone", async ({
 		"utf8",
 	);
 	const html = /```html\n(<!DOCTYPE html>[\s\S]*?)```/.exec(readme)?.[1] ?? "";
-	expect(html).toContain('src="callie/callie.js"');
+	// Before the first release the page loads a copy, and after it, the CDN.
+	const script = /src="(callie\/|https:\/\/cdn\S*\/dist\/)callie\.js"/;
+	expect(html).toMatch(script);
 	const context = await browser.newContext({
 		viewport: { width: 360, height: 740 },
 		hasTouch: true,
@@ -607,7 +629,7 @@ test("the README's whole page works, and fits a phone", async ({
 	});
 	const page = await context.newPage();
 	const kept = await page.request.post("http://localhost:4173/pages/", {
-		data: { html: html.replace("callie/", "/dist/"), headers: {} },
+		data: { html: html.replace(script, 'src="/dist/callie.js"'), headers: {} },
 	});
 	await page.goto(`http://localhost:4173${await kept.text()}`);
 	const { run, output } = parts(page);

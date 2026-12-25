@@ -31,6 +31,28 @@ interface PythonWorker {
 	memory: SharedArrayBuffer | undefined;
 }
 
+/** The browser won't start a worker here, whatever the connection. */
+class Blocked extends Error {
+	override message = "The browser blocked the worker.";
+}
+
+function startWorker(url: string): Worker {
+	try {
+		return new Worker(url, { type: "module", name: "callie" });
+	} catch (cause) {
+		throw new Blocked(undefined, { cause });
+	}
+}
+
+/** What to tell a reader when Python can't start. */
+function whyNot(error: unknown): string {
+	if (!(error instanceof Blocked))
+		return "Couldn't download Python. Check your connection, then press Run to try again.";
+	return location.protocol === "file:"
+		? "Python can't start in a page that's open as a file. Start a web server in the page's folder, such as python3 -m http.server, and open the page from there."
+		: "The browser wouldn't let this page start Python. The page's author needs to add worker-src blob: to its content security policy.";
+}
+
 export class PyodideRuntime implements Runtime {
 	onStateLost: (() => void) | undefined;
 
@@ -65,19 +87,19 @@ export class PyodideRuntime implements Runtime {
 		onEvent: OnEvent,
 		{ signal, askInput }: RunHost,
 	): Promise<RunResult> {
-		const python = this.#python ?? this.#start();
-		this.#onLoading = onEvent;
-		if (!python.started)
-			onEvent({ kind: "loading", label: "Downloading Python" });
+		let python: PythonWorker;
 		try {
+			python = this.#python ?? this.#start();
+			this.#onLoading = onEvent;
+			if (!python.started)
+				onEvent({ kind: "loading", label: "Downloading Python" });
 			await Promise.race([python.ready, aborted(signal)]);
 		} catch (error) {
 			this.#end();
 			console.warn(`Callie couldn't load Pyodide from ${this.#url}.`, error);
 			onEvent({
 				kind: "unavailable",
-				message:
-					"Couldn't download Python. Check your connection, then press Run to try again.",
+				message: whyNot(error),
 				detail: String(error),
 			});
 			return "failed";
@@ -145,7 +167,7 @@ export class PyodideRuntime implements Runtime {
 	#start(): PythonWorker {
 		const blob = new Blob([workerSource], { type: "text/javascript" });
 		const blobUrl = URL.createObjectURL(blob);
-		const worker = new Worker(blobUrl, { type: "module", name: "callie" });
+		const worker = startWorker(blobUrl);
 		const interrupt = globalThis.crossOriginIsolated
 			? new Int32Array(new SharedArrayBuffer(4))
 			: undefined;
@@ -175,9 +197,11 @@ export class PyodideRuntime implements Runtime {
 			}
 		};
 		worker.onerror = (event) => {
-			const detail = event.message || "The browser blocked the worker.";
+			// A worker that never got to run has nothing to say about it.
+			const error = event.message ? new Error(event.message) : new Blocked();
+			const detail = error.message;
 			if (python.started) this.#onMessage?.({ type: "broken", detail });
-			else reject(new Error(detail));
+			else reject(error);
 		};
 		post(worker, { type: "start", url: this.#url, interrupt, memory });
 		this.#python = python;
