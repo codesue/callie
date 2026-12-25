@@ -16,6 +16,23 @@ bartleby add github
 
 Then set up trusted publishing and approval. [Set up publishing to npm and PyPI](https://github.com/codesue/bartleby/blob/main/docs/publishing.md) has the steps.
 
+For 0.1.0 only, three things differ from the steps below:
+
+- After you set the version, take out the text that says Callie isn't on npm. Commit it with the release:
+
+  ```sh
+  git apply first-release.patch
+  git rm --quiet first-release.patch
+  git add README.md site/index.md
+  ```
+
+- Publish by hand with `npm publish --access public`, because npm can only trust a workflow for a package it already has.
+- The Publish workflow fails when you push the tag, for the same reason. Ignore that run.
+
+## Check by hand
+
+The tests can't use a real phone, Safari, or a screen reader. [The ten-minute check](docs/checklist.md) covers those.
+
 ## List what changed
 
 On main, list what changed since the last version under Unreleased in `CHANGELOG.md`.

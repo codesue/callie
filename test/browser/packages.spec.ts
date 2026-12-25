@@ -272,10 +272,11 @@ test("rich HTML follows the page's colors and fonts", async ({ page }) => {
 	await expect(cell).toHaveCSS("font-family", "Georgia");
 	await expect(cell).toHaveCSS("font-size", "20px");
 	await page.emulateMedia({ colorScheme: "dark" });
-	const ink = await output.evaluate(
-		(element) => getComputedStyle(element).color,
-	);
-	expect(ink).not.toBe("rgb(31, 30, 28)");
+	// The output takes the block's new color a moment later, and so does the table.
+	const box = host.locator(".block");
+	await expect(box).not.toHaveCSS("color", "rgb(31, 30, 28)");
+	const ink = await box.evaluate((element) => getComputedStyle(element).color);
+	await expect(output).toHaveCSS("color", ink);
 	await expect(cell).toHaveCSS("color", ink);
 	await host.evaluate((element) => element.setAttribute("theme", "light"));
 	await expect(cell).toHaveCSS("color", "rgb(31, 30, 28)");

@@ -1,0 +1,75 @@
+diff --git a/README.md b/README.md
+index af5daf4..8d2feb1 100644
+--- a/README.md
++++ b/README.md
+@@ -14,14 +14,7 @@ You can try a demo on the [project page](https://codesue.github.io/callie/).
+ 
+ ## Install
+ 
+-Callie isn't on npm yet. For now, build it from this repo with Node 24 or later:
+-
+-```sh
+-npm ci
+-npm run build
+-```
+-
+-Copy the `dist/` folder next to your page as `callie/`. Keep its files together, because `callie.js` loads the others when it needs them. Here's a whole page to start from:
++Load Callie from a CDN. Here's a whole page to start from:
+ 
+ ```html
+ <!DOCTYPE html>
+@@ -29,7 +22,7 @@ Copy the `dist/` folder next to your page as `callie/`. Keep its files together,
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width">
+ <title>Moons</title>
+-<script type="module" src="callie/callie.js"></script>
++<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
+ 
+ <callie-py>
+   days = 16.689
+@@ -37,22 +30,22 @@ Copy the `dist/` folder next to your page as `callie/`. Keep its files together,
+ </callie-py>
+ ```
+ 
+-Browsers don't load scripts like this one on a page you open as a file, so you'd see only the code. Start a server in the page's folder, then open <http://localhost:8000>:
++Use the whole address, because the rest of Callie loads from the same folder.
++
++To see the page on your computer, start a server in its folder, then open <http://localhost:8000>:
+ 
+ ```sh
+ python3 -m http.server
+ ```
+ 
+-Once a version is out, you can load it from a CDN instead, or install it with `npm install @codesue/callie` and import it. Use the whole CDN address, because the rest of Callie loads from the same folder:
+-
+-```html
+-<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
+-```
++If your site has a build step, install Callie with `npm install @codesue/callie`, then import it:
+ 
+ ```js
+ import "@codesue/callie";
+ ```
+ 
++To serve the files yourself, copy the package's `dist/` folder to your site and keep its files together.
++
+ Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, Firefox, and WebKit.
+ 
+ ## Usage
+diff --git a/site/index.md b/site/index.md
+index fb06e8e..db6e8ed 100644
+--- a/site/index.md
++++ b/site/index.md
+@@ -39,7 +39,11 @@ Change a number and press Run. Then pick a look, an accent, and a theme.
+ 
+ ## Install
+ 
+-Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie) and put its `dist/` folder on your site as `callie/`.
++```html
++<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
++```
++
++That's all a page needs. If your site has a build step, install `@codesue/callie` from npm and import it.
+ 
+ <ul class="guides">
+ <li><a href="https://github.com/codesue/callie#usage">Usage</a><span>Write a block, save its output, or share variables between blocks.</span></li>
