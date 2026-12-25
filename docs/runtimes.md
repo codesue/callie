@@ -22,7 +22,7 @@ Callie uses [Pyodide](https://pyodide.org) 314.0.8, which is Python 3.14.2 compi
 
 ### What the code can reach
 
-Python here can do what a script on your page can do, except change the page itself. The code can ask your own site for pages with the reader's cookies, and other sites for data if they allow it. It can also read what your site keeps in the browser's databases.
+Python here can do most of what a script on your page can do. The code can ask your own site for pages with the reader's cookies, and other sites for data if they allow it. It can also read and change what your site keeps in the browser's databases and caches.
 
 The code might not be yours. Readers can paste in code from somewhere else, and a package can run code of its own. If your site has accounts, put runnable pages on a separate address that doesn't share its cookies.
 
