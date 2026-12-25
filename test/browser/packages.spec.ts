@@ -1,3 +1,4 @@
+import type { CalliePy } from "../../src/element.ts";
 import { block, expect, open, parts, test, type } from "./helpers.ts";
 
 test("loads Pyodide's own packages and shows download sizes", async ({
@@ -243,9 +244,17 @@ test("shows a figure once when it's also the last value", async ({ page }) => {
 	await expect(output.getByRole("img")).toHaveCount(2);
 	// A big array shows as fast as a small one.
 	const big = parts(page, 1);
-	await big.run.click();
-	await expect(big.status).toHaveText("Running");
-	await expect(big.output).toContainText("array([[0", { timeout: 4000 });
+	const took = await big.host.evaluate(async (element) => {
+		let started = Number.NaN;
+		element.addEventListener("callie-state", (event) => {
+			if ((event as CustomEvent).detail.state === "running")
+				started = performance.now();
+		});
+		await (element as CalliePy).run();
+		return performance.now() - started;
+	});
+	expect(took).toBeLessThan(4000);
+	await expect(big.output).toContainText("array([[0");
 });
 
 test("rich HTML follows the page's colors and fonts", async ({ page }) => {

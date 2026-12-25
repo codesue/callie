@@ -4,7 +4,7 @@ Runnable Python code blocks for any web page.
 
 Callie is a web component that makes the Python code blocks on a page runnable. Someone reading a post presses Run, edits the code, and runs it again without leaving the page. I made it to replace io-repl, my first try at the same idea.
 
-![A block with a loop over Jupiter's moons, a Run button, and the saved output below a hairline](docs/images/block.png)
+![A block with a loop over Jupiter's moons, and a Run button that fills the line between the code and its saved output](docs/images/block.png)
 
 - The code and its saved output are ordinary HTML, so a post still reads well without JavaScript, or if Python never loads.
 - Callie's own script is 10 KB gzipped. Python is a 6 MB download that starts only when someone presses Run.

@@ -14,6 +14,9 @@ export type CallieState = "idle" | "queued" | "loading" | "running";
 /** In CSS pixels. */
 const NARROW = 480;
 
+/** In milliseconds. Quicker runs would only flash the message. */
+const RUNNING_AFTER = 300;
+
 const TEMPLATE = `
 <div class="block" part="block" role="group">
 <p class="about" part="about" hidden></p>
@@ -407,7 +410,10 @@ export class CalliePy extends Base {
 				this.#figures = 0;
 				this.#output.clear();
 				this.#setState("running");
-				this.#say("Running");
+				this.#runningSoon = setTimeout(
+					() => this.#say("Running"),
+					RUNNING_AFTER,
+				);
 				break;
 			case "text":
 				this.#output.text(event);
@@ -615,7 +621,7 @@ export class CalliePy extends Base {
 			form.append(label);
 		}
 		const yes = document.createElement("button");
-		yes.className = "run confirm";
+		yes.className = "confirm";
 		yes.setAttribute("part", "button run confirm");
 		yes.textContent = confirm;
 		const no = document.createElement("button");
@@ -734,8 +740,11 @@ export class CalliePy extends Base {
 		);
 	}
 
+	#runningSoon: ReturnType<typeof setTimeout> | undefined;
+
 	/** Sets the text beside Run. Null clears it. */
 	#say(text: string | null): void {
+		clearTimeout(this.#runningSoon);
 		this.#status.classList.toggle("message", text !== null);
 		this.#status.textContent = text;
 	}

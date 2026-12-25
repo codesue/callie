@@ -6,6 +6,7 @@
 
 :host {
 	--_accent: var(--callie-accent, var(--bartleby-teal));
+	--_soft: var(--callie-accent-soft, var(--bartleby-teal-soft));
 	--_ink: var(--callie-ink, var(--bartleby-ink));
 	--_muted: var(--callie-ink-muted, var(--bartleby-ink-muted));
 	--_comment: var(--_muted);
@@ -37,7 +38,7 @@
 }
 
 .code {
-	padding: var(--_space) var(--_space) calc(var(--_space) * 1.5);
+	padding: var(--_space) var(--_space) calc(var(--_space) * 1.25);
 	color: var(--callie-code-ink, var(--_ink));
 	background: var(--callie-code-background, transparent);
 	border-start-start-radius: calc(var(--_radius) - 1px);
@@ -58,17 +59,8 @@
 .input::selection {
 	background: var(
 		--callie-selection,
-		color-mix(
-			in srgb,
-			var(--callie-accent-soft, var(--bartleby-teal-soft)) 40%,
-			transparent
-		)
+		color-mix(in srgb, var(--_soft) 40%, transparent)
 	);
-}
-
-.toolbar {
-	padding: 0 var(--_space) calc(var(--_space) * 0.75);
-	background: var(--callie-toolbar-background, transparent);
 }
 
 button {
@@ -89,52 +81,102 @@ button:hover {
 	text-underline-offset: 0.2em;
 }
 
-.run {
-	min-inline-size: var(--callie-run-width, 4.5rem);
-	padding: 0 var(--_space);
-	color: var(
-		--callie-run-ink,
-		var(--callie-accent-ink, var(--bartleby-accent-ink))
-	);
-	background: var(
-		--callie-run-background,
-		var(--callie-accent-soft, var(--bartleby-teal-soft))
-	);
-}
-
-.run:hover {
-	color: var(
-		--callie-run-ink,
-		var(--callie-accent-ink, var(--bartleby-accent-ink))
-	);
-	text-decoration: none;
-	filter: brightness(1.05);
-}
-
-/* Stop is quieter than Run: it's there when it's needed. */
-.stop,
-.stop:hover {
-	color: var(--callie-stop-ink, var(--_ink));
-	background: var(--callie-stop-background, var(--_surface));
-	border-color: var(--callie-rule, var(--bartleby-rule));
-}
-
 :focus-visible:not(.input) {
 	outline: 2px solid var(--callie-focus, var(--_accent));
 	outline-offset: 2px;
 }
 
+/*
+ * The line between the code and its output is the Run button, with Reset and
+ * Copy at its end. Messages sit on top of Run, and the download fills it from
+ * behind, so all three share a grid cell.
+ */
+.toolbar {
+	display: grid;
+	grid-template-columns: minmax(min-content, 1fr) auto auto;
+	align-items: stretch;
+	gap: 0;
+	background: var(--callie-toolbar-background, transparent);
+	border-block-start: var(--_rule);
+}
+
+.toolbar > * {
+	grid-row: 1;
+}
+
+.toolbar > :is(.run, .status, .progress) {
+	grid-column: 1;
+}
+
+.toolbar button {
+	padding: 0 var(--_space);
+	border-width: 0;
+	border-radius: var(--callie-radius-toolbar, 0);
+}
+
+.toolbar :is(.reset, .copy) {
+	border-inline-start: var(--_rule);
+}
+
+.toolbar :focus-visible {
+	outline-offset: -2px;
+}
+
+.toolbar .run {
+	--_tint: 22%;
+	z-index: 1;
+	color: var(
+		--callie-run-ink,
+		color-mix(in srgb, var(--_accent) 60%, var(--_ink))
+	);
+	background: var(
+		--callie-run-background,
+		color-mix(in srgb, var(--_soft) var(--_tint), transparent)
+	);
+	text-align: start;
+	text-decoration: none;
+	transition: background-color 120ms;
+}
+
+.toolbar .run:hover {
+	--_tint: 32%;
+}
+
+.toolbar .stop {
+	color: var(--callie-stop-ink, var(--_ink));
+	background: var(
+		--callie-stop-background,
+		color-mix(in srgb, var(--_soft) var(--_tint), transparent)
+	);
+}
+
+.toolbar .stop:has(~ .progress:not([hidden])) {
+	background: transparent;
+}
+
+/* Clicks go through a message to Run. */
 .status {
+	z-index: 2;
+	align-self: center;
+	padding: 0.25rem calc(var(--_space) * 0.5) 0.25rem
+		var(--callie-run-width, 4.5rem);
+	color: var(--_ink);
+	pointer-events: none;
+}
+
+.narrow .status.message {
+	grid-area: 2 / 1 / auto / -1;
+	padding: calc(var(--_space) * 0.5) var(--_space);
 	color: var(--_muted);
+	border-block-start: var(--_rule);
 }
 
 .progress {
+	--_fill: color-mix(in srgb, var(--_soft) 35%, transparent);
 	appearance: none;
-	block-size: 4px;
-	overflow: hidden;
-	background: var(--callie-rule, var(--bartleby-rule));
+	block-size: 100%;
+	background: var(--callie-stop-background, transparent);
 	border: 0;
-	border-radius: var(--_radius);
 }
 
 .progress::-webkit-progress-bar {
@@ -142,11 +184,51 @@ button:hover {
 }
 
 .progress::-webkit-progress-value {
-	background: var(--callie-accent-soft, var(--bartleby-teal-soft));
+	background: var(--_fill);
+	transition: inline-size 200ms;
 }
 
 .progress::-moz-progress-bar {
-	background: var(--callie-accent-soft, var(--bartleby-teal-soft));
+	background: var(--_fill);
+}
+
+/* With no size to show, the whole line breathes. */
+.progress:indeterminate {
+	background: var(--_fill);
+	animation: breathe 900ms ease-in-out infinite alternate;
+}
+
+.progress:indeterminate::-moz-progress-bar {
+	background: transparent;
+}
+
+@keyframes breathe {
+	to {
+		opacity: 0.4;
+	}
+}
+
+/* High contrast modes drop the tint, so the download is a bar under the text. */
+@media (forced-colors: active) {
+	.progress {
+		--_fill: Highlight;
+		align-self: end;
+		block-size: 4px;
+	}
+}
+
+/* With nothing below it, the line is the bottom of the panel. */
+.block:not(:has(> :is(.ask, .output):not([hidden]), .message)),
+.block:not(.narrow, :has(> :is(.ask, .output):not([hidden]))) {
+	--_corner: calc(var(--_radius) - 1px);
+}
+
+.toolbar > :is(.run, .progress) {
+	border-end-start-radius: var(--_corner, var(--callie-radius-toolbar, 0));
+}
+
+.toolbar .copy {
+	border-end-end-radius: var(--_corner, var(--callie-radius-toolbar, 0));
 }
 
 .ask {
@@ -156,6 +238,24 @@ button:hover {
 
 .ask p {
 	margin-block-end: calc(var(--_space) * 0.5);
+}
+
+.confirm {
+	padding: 0 var(--_space);
+	color: var(
+		--callie-run-ink,
+		var(--callie-accent-ink, var(--bartleby-accent-ink))
+	);
+	background: var(--callie-run-background, var(--_soft));
+}
+
+.confirm:hover {
+	color: var(
+		--callie-run-ink,
+		var(--callie-accent-ink, var(--bartleby-accent-ink))
+	);
+	text-decoration: none;
+	filter: brightness(1.05);
 }
 
 .ask input {
