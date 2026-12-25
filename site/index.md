@@ -44,5 +44,5 @@ Callie isn't on npm yet. For now, build it from [the repo](https://github.com/co
 <ul class="guides">
 <li><a href="https://github.com/codesue/callie#usage">Usage</a><span>Write a block, save its output, or share variables between blocks.</span></li>
 <li><a href="https://github.com/codesue/callie/blob/main/docs/theming.md">Theming</a><span>Change a color or two, or start from scratch.</span></li>
-<li><a href="https://github.com/codesue/callie/blob/main/docs/runtimes.md">Runtimes</a><span>Add packages, try PyTorch, or run the code on a Jupyter or Binder server.</span></li>
+<li><a href="https://github.com/codesue/callie/blob/main/docs/runtimes.md">Runtimes</a><span>Add packages, or run the code on a Jupyter or Binder server.</span></li>
 </ul>

@@ -5,7 +5,6 @@
 <legend class="visually-hidden">Example</legend>
 <label><input type="radio" name="example" value="text" checked>text</label>
 <label><input type="radio" name="example" value="figure">figure</label>
-<label><input type="radio" name="example" value="pytorch">PyTorch</label>
 </fieldset>
 <p class="small muted" id="size" aria-live="polite"></p>
 <fieldset class="looks">
@@ -79,26 +78,6 @@ plt.legend(ncols=4, loc="lower center", bbox_to_anchor=(0.5, 1))</code></pre>
 <source srcset="images/galileo-dark.png" media="(prefers-color-scheme: dark)">
 <img src="images/galileo.png" width="621" height="364" alt="Four waves over 20 nights, one for each moon, all crossing Jupiter in the middle. Io swings six radii out and is back in under two days. Callisto swings 26 radii out and takes almost 17.">
 </picture>
-</callie-py>
-<callie-py label="Learning Kepler's third law" id="example-pytorch" packages="wheels/torch-2.13.0+pyodide314.0.2.r7-cp314-cp314-pyemscripten_2026_0_wasm32.whl">
-<pre><code>import torch
-
-# Days for one orbit, and distance in Jupiter radii
-days = torch.tensor([1.769, 3.551, 7.155, 16.689]).log()
-distance = torch.tensor([5.9, 9.4, 15.0, 26.3]).log()
-
-power = torch.zeros(1, requires_grad=True)
-start = torch.zeros(1, requires_grad=True)
-optimizer = torch.optim.SGD([power, start], lr=0.1)
-
-for step in range(1000):
-    optimizer.zero_grad()
-    loss = ((power * days + start - distance) ** 2).mean()
-    loss.backward()
-    optimizer.step()
-
-print(f"distance ∝ days to the power {power.item():.3f}")</code></pre>
-<pre slot="output"><samp>distance ∝ days to the power 0.666</samp></pre>
 </callie-py>
 </div>
 <section class="write" aria-label="What you'd write" hidden>

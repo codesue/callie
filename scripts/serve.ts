@@ -1,6 +1,6 @@
 // A small static server for development and browser tests. It serves the same
 // files on two ports, which browsers treat as two origins, and Pyodide under
-// /pyodide/ and PyTorch under /wheels/, as if the page's author hosted copies.
+// /pyodide/, as if the page's author hosted a copy.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import {
@@ -11,7 +11,6 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PYODIDE_URL } from "../src/pyodide.generated.ts";
-import { TORCH_WHEEL, torchWheel } from "./torch-wheel.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -95,7 +94,6 @@ function file(name: string): Promise<Buffer> {
 	// For trying this repo's own Binder environment by hand. See docs/runtimes.md.
 	if (name === "/binder.html")
 		return readFile(path.join(root, "test/binder.html"));
-	if (name === `/wheels/${TORCH_WHEEL}`) return torchWheel();
 	return readFile(
 		path.join(root, name.startsWith("/dist/") ? name : `_site${name}`),
 	);

@@ -11,8 +11,6 @@ const caption = demo.querySelector("figcaption");
 const SIZES = {
 	text: "Plain Python, no packages.",
 	figure: "NumPy and Matplotlib add 13 MB.",
-	pytorch:
-		"PyTorch adds 47 MB. It's an unofficial build, so call it an experiment.",
 };
 
 /** Bartleby's accents, as one line of CSS each. Teal is Callie's default. */

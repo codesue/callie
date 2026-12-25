@@ -6,7 +6,7 @@ A block runs its Python in the reader's browser. For code that a browser can't r
 | --- | --- | --- |
 | The reader's browser | Nothing | Most code. It works on any static site, and Callie never sends the code anywhere. |
 | A Jupyter server | `jupyter-url` | Your own server, for a class or a team |
-| A Binder server | `binder` | Packages that need regular Python, such as full PyTorch, with nothing to host |
+| A Binder server | `binder` | Packages that need regular Python, such as PyTorch, with nothing to host |
 
 Set the attribute on one block. For every block on a page, use a `<meta>` tag with `callie-` before the attribute's name:
 
@@ -41,30 +41,11 @@ These work:
 
 Callie installs only what you list and what those packages need. When a package can't run in a browser, the block says so instead of failing at the import.
 
-### PyTorch, as an experiment
+### PyTorch
 
-There's no official PyTorch for browsers. Callie works with [an unofficial build](https://github.com/mmtftr/pyodide-pytorch) of PyTorch 2.13.0:
+PyTorch has no official build for browsers, so run it [on a server](#on-a-server). This repo's [Binder environment](#this-repos-binder-environment) has it.
 
-| | |
-| --- | --- |
-| Wheel | [`torch-2.13.0+pyodide314.0.2.r7-cp314-cp314-pyemscripten_2026_0_wasm32.whl`](https://github.com/mmtftr/pyodide-pytorch/releases/tag/torch-2.13.0-pyodide-314.0.2-r7) |
-| SHA-256 | `074e99919ddc271a0e955c90dac57a0aab5569db5bcf3ae0941b75e11b8a5e69` |
-| Download | 27 MB for the wheel and 20 MB for the packages it needs, on top of Python |
-| First run | 21 seconds in one test on a fast connection |
-
-I tested it on a small linear regression. The losses, weight, and bias match regular CPU PyTorch to five decimal places. That's the only evidence so far, so test your own code before you rely on it.
-
-It doesn't have `torch.compile`, GPUs, more than one thread, or data loader workers.
-
-GitHub doesn't let other sites read its downloads, so host the wheel yourself. Then list its address:
-
-```html
-<callie-py packages="wheels/torch-2.13.0+pyodide314.0.2.r7-cp314-cp314-pyemscripten_2026_0_wasm32.whl">
-```
-
-In this repo, `npm run site` downloads the wheel, checks it, and puts it in `_site/wheels/`.
-
-I also tried [torchnative](https://pypi.org/project/torchnative/) 0.1.0b12 from PyPI. It imports, but `mse_loss` raises `NotImplementedError`.
+I also got an unofficial build to train a small model in a browser. [The write-up](../experiments/pytorch/README.md) says how, and where it stops.
 
 ### Your own copy of Pyodide
 

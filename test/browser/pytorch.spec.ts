@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { TORCH_WHEEL } from "../../scripts/torch-wheel.ts";
 import { block, expect, open, parts, test } from "./helpers.ts";
 
 const { CALLIE_PYTHON = "python3" } = process.env;
@@ -19,19 +18,6 @@ function expectToMatch(output: string): void {
 	for (const [index, value] of found.entries())
 		expect(value).toBeCloseTo(expected[index] ?? Number.NaN, 5);
 }
-
-test("PyTorch in the browser learns what regular PyTorch learns", async ({
-	page,
-}) => {
-	test.setTimeout(180_000);
-	await open(page, block(code, `packages="/wheels/${TORCH_WHEEL}"`));
-	const { run, stop, output, error } = parts(page);
-	await run.click();
-	await expect(stop).toBeVisible();
-	await expect(run).toBeVisible({ timeout: 150_000 });
-	await expect(error).toHaveCount(0);
-	expectToMatch(await output.innerText());
-});
 
 test("PyTorch on a server learns what regular PyTorch learns", async ({
 	page,

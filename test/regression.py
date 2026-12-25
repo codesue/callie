@@ -1,5 +1,5 @@
-# A small linear regression. pytorch.spec.ts compares what it learns in a
-# browser and on a server with what regular CPU PyTorch learns.
+# A small linear regression. pytorch.spec.ts compares what it learns on a
+# server with what the same code learns without Callie.
 import torch
 from torch import nn
 

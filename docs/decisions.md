@@ -126,16 +126,16 @@ The other way needs no change to Bartleby. A project runs its own script before 
 
 ### PyTorch
 
-- **Both routes work, so both ship.** The browser one is an experiment, and the server one is for regular PyTorch.
-- **The browser route uses the `mmtftr/pyodide-pytorch` build.** It's one person's work, so its checksum is pinned. `torchnative` from PyPI imports but can't compute `mse_loss`. `seo-rii/pyodide-libs` points to the same `mmtftr` build.
-- **Callie doesn't have a `torch` shortcut.** Authors list the wheel's address, which makes the version and the host plain to see. The other way is to know the word `torch` and host the wheel for everyone, which is a lot to promise for an unofficial build.
-- **The project page hosts the wheel,** which adds 27 MB to the site. A reader downloads it only by running that example. To leave it out, delete the PyTorch example from `scripts/widgets/demo.html` and `site/demo.js`, and the last lines of `scripts/site.ts`.
+- **PyTorch runs on a server. In the browser, it's an experiment in `experiments/pytorch/` that doesn't ship.** Suzen decided this before 0.1.0. The browser build is one person's unofficial work, and it stops working when Callie moves to Pyodide 315. We can add it later, but taking it away would break pages. It used to be in the guide and the project page's demo.
+- **There's no separate package for the experiment.** Callie never contained PyTorch, so a package wouldn't make anything smaller.
+- **CI doesn't run the experiment's test.** A build that Callie doesn't ship shouldn't hold up a release. The cost is that nobody hears when it breaks.
+- **Callie doesn't have a `torch` shortcut.** Authors list a wheel's address, which makes the version and the host plain to see. The other way is to know the word `torch` and host the wheel for everyone.
 
 ### The project page
 
 - **The page opens with the problem Callie solves.** It used to open with what Suzen likes. A reader wants to know what it does for them.
 - **No whimsy.** Suzen would rather get things right and make them intuitive. So the page has no jokes, and numbers you can drag are off the list.
-- **One demo replaced five sections.** The page had eight blocks in a row, and Suzen said that was too much. Figures, looks, and PyTorch are choices in the demo now. Shared variables are only in the README.
+- **One demo replaced five sections.** The page had eight blocks in a row, and Suzen said that was too much. Figures and looks are choices in the demo now. Shared variables are only in the README.
 - **The demo shows the HTML for what you pick, and a test runs it on an empty page.** It has to look and run the same there.
 - **That HTML is always in view, with no Copy button.** The demo is for trying Callie, so seeing the block and its HTML together matters more than copying. Its edges line up with the controls and the block. A tab was a close second.
 - **Notes about a block are captions under it.** Each one sits next to what it's about. The download size and what the HTML is for used to be body text.

@@ -9,7 +9,7 @@
 	border-radius: var(--radius-lg);
 }
 
-/* Without JavaScript, there are no controls, only the three blocks in a row. */
+/* Without JavaScript, there are no controls, only the two blocks in a row. */
 .frame:has(.controls:not([hidden])) {
 	display: grid;
 	grid-template:

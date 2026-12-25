@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>PyTorch in the browser</title>
+<script type="module" src="../../dist/callie.js"></script>
+<style>
+	body { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; font-family: ui-sans-serif, system-ui, sans-serif; line-height: 1.5; }
+</style>
+
+<h1>PyTorch in the browser</h1>
+<p>Press Run to download PyTorch and learn Kepler's third law from four moons. Then change the code to try your own.</p>
+
+<callie-py label="Learning Kepler's third law" packages="torch-2.13.0+pyodide314.0.2.r7-cp314-cp314-pyemscripten_2026_0_wasm32.whl">
+<pre><code>import torch
+
+# Days for one orbit, and distance in Jupiter radii
+days = torch.tensor([1.769, 3.551, 7.155, 16.689]).log()
+distance = torch.tensor([5.9, 9.4, 15.0, 26.3]).log()
+
+power = torch.zeros(1, requires_grad=True)
+start = torch.zeros(1, requires_grad=True)
+optimizer = torch.optim.SGD([power, start], lr=0.1)
+
+for step in range(1000):
+    optimizer.zero_grad()
+    loss = ((power * days + start - distance) ** 2).mean()
+    loss.backward()
+    optimizer.step()
+
+print(f"distance ∝ days to the power {power.item():.3f}")</code></pre>
+<pre slot="output"><samp>distance ∝ days to the power 0.666</samp></pre>
+</callie-py>
+</html>

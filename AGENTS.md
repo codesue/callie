@@ -31,6 +31,7 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 - `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.
 - `site/index.md` is the project page, which Bartleby builds, and `site/head.html` goes in its head. `scripts/widgets/demo.html` is the demo on it, `site/demo.js` runs that, and `site/looks/` holds the looks it offers. Tests run the page's blocks, compare them with their saved output, and check that the HTML the demo shows works.
 - `binder/` is the Binder environment for this repo's examples.
+- `experiments/` holds things that work but don't ship, with a write-up of each. CI checks their types and formatting, and doesn't run their tests.
 - `src/*.generated.ts` files come from `scripts/generate.ts`. Don't edit them.
 
 ## Rules

@@ -162,7 +162,7 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 
 - [Writing](docs/writing.md): use plain code blocks in Markdown or Astro, start from a notebook, and keep saved output up to date.
 - [Theming](docs/theming.md): change a color or two, or start from scratch.
-- [Runtimes](docs/runtimes.md): add packages, try PyTorch, or run the code on a Jupyter or Binder server.
+- [Runtimes](docs/runtimes.md): add packages, or run the code on a Jupyter or Binder server.
 - [Moving from io-repl](docs/moving-from-io-repl.md): what to rename, if you used Callie's predecessor.
 - [Decisions](docs/decisions.md): why it works the way it does.
 
@@ -170,7 +170,7 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 
 - Code in the browser can't open sockets, start threads or subprocesses, or use a package that has no WebAssembly build. When a package won't install for that reason, the block says so.
 - On most sites, Stop restarts Python, so every block loses its variables. The [runtimes guide](docs/runtimes.md#stopping-code) says how to keep them.
-- PyTorch in the browser is an experiment with an unofficial build. For anything serious, use a server.
+- PyTorch has no official build for browsers. Run it [on a server](docs/runtimes.md#on-a-server).
 - `input()` needs a recent browser, or some setup. The [runtimes guide](docs/runtimes.md#questions-from-input) has the versions.
 - `asyncio.run()` works outside of functions, but not inside them, where the block says to use `await`.
 

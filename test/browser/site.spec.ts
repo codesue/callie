@@ -29,7 +29,6 @@ async function choose(page: Page, ...choices: [group: string, name: string][]) {
 for (const [label, example] of [
 	["Orbits"],
 	["Galileo's notes", "text"],
-	["Learning Kepler's third law", "PyTorch"],
 ] as const) {
 	test(`the saved output of "${label}" is what it prints`, async ({ page }) => {
 		test.setTimeout(180_000);
@@ -192,7 +191,7 @@ test("the page reads well without JavaScript", async ({ browser }) => {
 	const context = await browser.newContext({ javaScriptEnabled: false });
 	const page = await context.newPage();
 	await page.goto(PAGE);
-	await expect(page.locator("callie-py")).toHaveCount(4);
+	await expect(page.locator("callie-py")).toHaveCount(3);
 	for (const block of await page.locator("callie-py").all())
 		await expect(block).toBeVisible();
 	await expect(page.locator(".controls")).toBeHidden();

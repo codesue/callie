@@ -10,5 +10,8 @@ test-results/
 playwright-report/
 *.tgz
 
+# The build that experiments/pytorch/ downloads.
+*.whl
+
 # Python writes these when a test imports the runner.
 __pycache__/
