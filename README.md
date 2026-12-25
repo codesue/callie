@@ -2,14 +2,14 @@
 
 Runnable Python code blocks for any web page.
 
-Callie runs the Python on a web page. Readers press Run, change the code, and run it again without leaving the page. I made it to replace io-repl, my first try at the same idea.
+Trying a Python example usually means leaving the page, setting up Python, and pasting the code in. With Callie, readers press Run. They can change the code and run it again, right on your page.
 
 You can try a demo on the [project page](https://codesue.github.io/callie/).
 
-![A loop over Jupiter's moons, with Copy in its corner, a teal line that says Run under it, and its saved output](docs/images/block.png)
+![A loop over Jupiter's moons, with a copy icon in its corner, a teal line that says Run under it, and its saved output](docs/images/block.png)
 
-- The code runs in the reader's browser, so there's no server to set up. If you'd rather use one, a block can run on Jupyter or Binder, and it asks before any code leaves the browser.
-- Callie's script is 10 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
+- The code runs in the reader's browser, so they have nothing to install and you have no server to set up. If you'd rather use one, a block can run on Jupyter or Binder, and it asks before any code leaves the browser.
+- Callie's script is 11 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
 - Blocks are ordinary HTML first, so a post still reads well without JavaScript.
 
 ## Install

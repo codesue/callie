@@ -2,7 +2,7 @@
 
 name = "Callie"
 tagline = "Runnable Python code blocks for any web page."
-summary = "Callie runs the Python on a web page. Readers press Run, change the code, and run it again without leaving the page. I made it to replace io-repl, my first try at the same idea."
+summary = "Trying a Python example usually means leaving the page, setting up Python, and pasting the code in. With Callie, readers press Run. They can change the code and run it again, right on your page."
 author = "Suzen Fylke"
 author_website = "https://suzenfylke.com"
 initial = "C"

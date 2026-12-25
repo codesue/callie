@@ -1,8 +1,8 @@
 # Callie
 
-I like docs with examples you can run. You change a number, press Run, and see what happens.
+Trying a Python example usually means leaving the page, setting up Python, and pasting the code in. With Callie, readers press Run.
 
-Callie does that for Python on any web page. Add one script, then put your code in a tag. It runs in the reader's browser, so there's no server to set up.
+They can change the code and run it again, right on your page. It runs in their browser, so they have nothing to install and you have no server to set up.
 
 <!-- The blocks load Callie from here. Bartleby has no setting for the page's head. -->
 
@@ -32,7 +32,7 @@ Callisto 9.43</samp></pre>
 
 </callie-py>
 
-For each trip Ganymede makes, Europa makes two and Io makes four. Callisto would prefer not to.
+For each trip Ganymede makes, Europa makes two and Io makes four.
 
 Python is a 6 MB download, and it waits until you press Run.
 
