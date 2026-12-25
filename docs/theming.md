@@ -16,7 +16,7 @@ callie-py {
 
 You can set Callie's properties on `callie-py`, or on any element around it.
 
-Callie reads only names that start with `--callie-`. Names such as `--accent` mean different things in different design systems, so it leaves them alone.
+Callie reads only names that start with `--callie-`. Names such as `--accent` mean different things in different design systems, so Callie leaves them alone.
 
 ### Color properties
 
@@ -109,7 +109,7 @@ callie-py::part(run) {
 
 ## Start from nothing
 
-A block with `bare` has no colors, corners, or tint. What's left is what it needs to work: the code field, a few plain buttons, and a download bar. The controls use the page's own font and ink. Style them with `::part()`. To color the code, use the `--callie-color-*` properties.
+A block with `bare` has no colors, corners, or tint. What's left is what the block needs to work: the code field, a few plain buttons, and a download bar. The controls use the page's own font and ink. Style them with `::part()`. To color the code, use the `--callie-color-*` properties.
 
 ## Looks to copy
 
