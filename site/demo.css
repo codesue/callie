@@ -17,6 +17,21 @@
 		"write write" / minmax(0, 17rem) minmax(0, 1fr);
 }
 
+/* Bartleby styles captions only under wide figures. */
+figcaption {
+	margin-block-start: var(--space-3);
+	font-size: var(--text-small);
+	font-style: italic;
+	color: var(--ink-muted);
+	text-align: center;
+	text-wrap: balance;
+}
+
+/* The caption's own space is enough. */
+figure > callie-py {
+	margin-block-end: 0;
+}
+
 /* ---------- The controls ---------- */
 
 .controls {

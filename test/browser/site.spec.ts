@@ -190,5 +190,6 @@ test("the page reads well without JavaScript", async ({ browser }) => {
 		await expect(block).toBeVisible();
 	await expect(page.locator(".controls")).toBeHidden();
 	await expect(page.locator(".write")).toBeHidden();
+	await expect(page.locator("#demo figcaption")).toBeHidden();
 	await context.close();
 });

@@ -10,6 +10,7 @@ They can change the code and run it again, right on your page. It runs in their 
 <script type="module" src="callie/callie.js"></script>
 <script type="module" src="demo.js"></script>
 
+<figure>
 <callie-py label="Orbits">
 
 ```python
@@ -31,12 +32,12 @@ Ganymede 4.04
 Callisto 9.43</samp></pre>
 
 </callie-py>
-
-Python is a 6 MB download, and it waits until you press Run.
+<figcaption>Python is a 6 MB download, and it waits until you press Run.</figcaption>
+</figure>
 
 ## Try it
 
-Change a number and press Run. Then pick a look, an accent, and a theme. The HTML underneath is what you'd write.
+Change a number and press Run. Then pick a look, an accent, and a theme.
 
 <!-- npm run site replaces this line with scripts/widgets/demo.html. -->
 

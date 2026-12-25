@@ -6,6 +6,7 @@ const controls = demo.querySelector(".controls");
 const stage = demo.querySelector(".stage");
 const write = demo.querySelector(".write");
 const written = document.getElementById("written");
+const caption = demo.querySelector("figcaption");
 
 const SIZES = {
 	text: "This one only needs Python.",
@@ -102,5 +103,5 @@ for (const input of controls.querySelectorAll("[name=look]"))
 
 controls.addEventListener("change", update);
 
-controls.hidden = write.hidden = false;
+controls.hidden = write.hidden = caption.hidden = false;
 update();

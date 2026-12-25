@@ -66,6 +66,7 @@ Suzen was away for these.
 - **One demo replaced five sections.** The page had eight blocks in a row, and Suzen said that was too much. Figures, looks, and PyTorch are choices in the demo now. Shared variables are only in the README.
 - **The demo shows the HTML for what you pick, and a test runs it on an empty page.** It has to look and run the same there.
 - **That HTML is always in view, with no Copy button.** The demo is for trying Callie, so seeing the block and its HTML together matters more than copying. Its edges line up with the controls and the block. A tab was a close second.
+- **Notes about a block are captions under it.** Each one sits next to what it's about. The download size and what the HTML is for used to be body text.
 - **The demo's HTML is in `scripts/widgets/`, as on Bartleby's page.** Bartleby 0.3.0 ends a wide figure at its first blank line, and Python has blank lines.
 
 ### Working on the project
