@@ -43,6 +43,12 @@ const processor = unified()
 
 `allowDangerousHtml` keeps the HTML in your Markdown, which is where saved figures are. Then load Callie on the page yourself, with a `<script>` or an `import`.
 
+If your site is in a folder, such as `/blog/` on GitHub Pages, name the folder, so saved figures load from there:
+
+```js
+.use(callie, { base: "/blog/" })
+```
+
 ### Without a plugin
 
 Load Callie on the page, and put each code block in a tag, with a blank line above and below it:

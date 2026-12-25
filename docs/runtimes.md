@@ -66,7 +66,7 @@ I also got an unofficial build to train a small model in a browser. [The write-u
 
 ### Your own copy of Pyodide
 
-To avoid the CDN, host [a Pyodide release](https://github.com/pyodide/pyodide/releases) and point to its folder. Use version 314.0.8, because that's the one I test with:
+To avoid the CDN, host [a Pyodide release](https://github.com/pyodide/pyodide/releases) and point to its folder. Use version 314.0.8, because that's the one I test with. Your server has to send `.wasm` files as `application/wasm`, as most do:
 
 ```html
 <meta name="callie-pyodide-src" content="/pyodide/">

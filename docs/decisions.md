@@ -23,7 +23,7 @@ Suzen was away for these.
 - **Stop mentions lost variables only when a session had some.** A block without a session never keeps any, so the message made readers wonder what was gone.
 - **Callie wraps the number that interrupts Python.** Pyodide reads it and then writes 0 back, so a signal in between was erased. In a test, 72 of 1,926 were lost, and with the wrapper none of 18,419 were. A longer wait didn't help, because the signal was already gone.
 - **Python always has an interrupt buffer to check, even when nothing can write to it.** Without one, WebKit kept running loops after Stop, each using a processor, until Python took over 20 seconds to start again. With one, Python calls JavaScript often enough for the worker to end. A loop of 3 million steps takes about 250 ms either way in Chromium. The alternative was to tell Safari readers to reload the page.
-- **Output stops at 200,000 characters, and at 1,000 values and figures.** More would slow the page down, and the block says what's left out. Python counts first, so a loop that never ends can't fill the page's memory. The page counts again, for a server and for C code.
+- **Output stops at 200,000 characters, and at 1,000 values and figures.** More would slow the page down, and the block says what's left out. Only 50 results can be HTML, because each one is a page of its own. Python counts first, so a loop that never ends can't fill the page's memory. The page counts again, for a server and for C code.
 - **A block stays as tall as it was until its new output is in.** Otherwise the page below jumps up when a run starts, and down again when it ends.
 - **HTML results are off unless the author adds `rich-output`,** and then they show in a frame that can't run scripts. The other way is to show them in the page, which would let code change it.
 - **After a reader edits the code, a new figure's description says so.** The author's words may not fit it anymore.
@@ -43,7 +43,7 @@ Suzen was away for these.
 - **The guides put code straight in the tag, with no `<pre><code>`.** Suzen didn't love writing those by hand. They still work, and Markdown writes them for you. The cost is that plain code runs together on one line until Callie loads, and the README says how to avoid that.
 - **Code can start right after its tag, with the rest indented to match the HTML.** Callie removes that indentation when Python would reject it. `def f():` with one indented line under it could mean either thing, so it stays as it is.
 - **Saved output has no caption.** It used to say "Saved output" above it, and Suzen found that distracting. Screen readers still hear it. If a run fails, the block says that the saved output is below.
-- **With `hide-output`, a block starts with only its code.** Suzen thought of it, so readers can guess before they press Run. The other way is a word that turns saving on, but a block has no output until someone runs `callie save`, so running it is asking for one.
+- **With `hide-output`, a block starts with only its code.** Suzen thought of it, so readers can guess before they press Run. The other way is a word that turns saving on. But a block has no output until someone runs `callie save`, and running that is asking for one. An error in one of these doesn't stop a build, because readers might be there to fix it.
 - **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
 
 ### Run all
@@ -111,8 +111,8 @@ The other way needs no change to Bartleby. A project runs its own script before 
 ### Notebooks
 
 - **`callie import` writes `python run` code blocks, and HTML if you name an `.html` file.** Suzen picked Markdown first, because it's what blogs are written in. `--tags` is for sites without the plugin.
-- **The outputs come from the notebook, and nothing runs.** So importing is quick, needs no browser, and is safe with a notebook you haven't read. `callie save` runs it afterward.
-- **HTML that can run code is left out, and the command says what it was.** Notes in a notebook can hold a script, and so can an SVG. Jupyter cleans the HTML in notes before it shows them, and most sites don't. The other way is to keep them and warn.
+- **The outputs come from the notebook, and nothing runs.** So importing is quick and needs no browser. `callie save` runs the code afterward.
+- **HTML that can run code is left out, and the command says what it was.** Notes in a notebook can hold a script, and so can an SVG. Jupyter cleans the HTML in notes before it shows them, and most sites don't. Sites also read Markdown in different ways, so what's code to one can be HTML to another. The import cleans it for each mix of tables, footnotes, links, formulas, and settings. The other way is to keep it and warn.
 - **Every cell shares one session, because that's how the notebook ran.** Its name comes from the file's.
 - **The import lists only packages that come with Pyodide, or that the notebook installs itself.** Any other name could be a file next to the notebook, or a stranger's package on PyPI with the same name. The command says what's missing instead.
 - **A package that comes with Pyodide loses its version.** Pyodide has one version of each, so a pinned one wouldn't install.

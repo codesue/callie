@@ -45,7 +45,7 @@ Without `--page`, an HTML file is its own page, and Markdown gets a blank one wi
 
 ### Put figures somewhere else
 
-To put new figures in another folder, create it, then add `--figures`:
+To put new figures in another folder, add `--figures`. The command creates the folder if it isn't there:
 
 ```sh
 npx @codesue/callie save src/pages/moons.md --figures public/images
@@ -83,7 +83,7 @@ With `--check`, the command changes nothing, and exits with 1 if any output is o
 - A block that asks something with `input()`, because nobody is there to answer. The command exits with 1 for that too.
 - A block that runs on a server. Your code isn't sent there.
 - A `<callie-py>` in the middle of a paragraph, which can't hold saved output. Put the tag on lines of its own.
-- A block with `hide-output`, which starts with only its code.
+- A block with `hide-output`, which starts with only its code. If that code fails, the command says so, and your build goes on.
 - Output you want to keep as you wrote it, such as a random number or an error you're explaining. Add `data-keep` to it in HTML, or `keep` in Markdown:
 
 ````markdown
@@ -108,7 +108,7 @@ The Markdown is for a site with [Callie's plugin](markdown.md#set-up-your-site).
 
 - For a whole HTML page, name one: `npx @codesue/callie import moons.ipynb moons.html`.
 - For a site without the plugin, add `--tags` to get `<callie-py>` tags in the Markdown.
-- For Astro, create `public/images`, then add `--figures public/images`, so Astro publishes the figures.
+- For Astro, add `--figures public/images`, so Astro publishes the figures.
 
 The command lists the packages that your code imports. The command doesn't guess: if a module doesn't come with Pyodide, it tells you, so you can add the right name to `packages`.
 
@@ -117,7 +117,7 @@ Some things only make sense in Jupyter:
 - Lines that set up Jupyter, such as `%matplotlib inline`, are left out.
 - `%pip install` turns into `packages`.
 - Code that only Jupyter can run, such as `!ls`, becomes an ordinary code block.
-- HTML and SVG that can run a script are cleaned or left out, and the command says so.
+- HTML and SVG that can run a script are cleaned or left out, and the command says so. If your site adds more to Markdown, such as Liquid or Nunjucks tags, read the file before you build.
 
 Formulas stay as they were in Markdown, so your site needs to support math. An HTML page shows formulas on its own.
 

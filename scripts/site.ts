@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SCRIPT } from "../src/cli/import.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const site = path.join(root, "_site");
@@ -28,6 +29,14 @@ for (const name of await readdir(widgets)) {
 	html = before + widget.trimEnd() + after;
 }
 await writeFile(page, html);
+
+// The HTML that the demo shows should work anywhere. Once there's a release, it
+// loads Callie from the CDN, and the page still loads its own copy.
+const demo = path.join(site, "demo.js");
+const script = await readFile(demo, "utf8");
+const local = 'src="callie/callie.js"';
+if (!script.includes(local)) throw new Error(`site/demo.js has no ${local}`);
+await writeFile(demo, script.replace(local, `src="${SCRIPT}"`));
 
 await cp(path.join(root, "dist"), path.join(site, "callie"), {
 	recursive: true,

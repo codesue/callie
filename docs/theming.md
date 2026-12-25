@@ -122,7 +122,7 @@ Check your colors in light and dark. Small text needs a contrast ratio of 4.5 to
 
 ## Match a Bartleby page
 
-The default values are Bartleby's, so a block already fits in on a Bartleby page. To follow a page's own accent and theme, even when they change, add Callie's `bartleby.css` after the page's:
+The default values are Bartleby's, so a block already fits in on a Bartleby page. To follow a page's own accent and theme, even when they change, add the `bartleby.css` in Callie's `dist/` folder after the page's own:
 
 ```html
 <link rel="stylesheet" href="bartleby.css">

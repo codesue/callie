@@ -2,7 +2,7 @@
 
 The best way to understand code is to change it and see what happens. Most pages make that hard. We copy the example, set up Python somewhere else, and lose our place.
 
-With Callie, we stay on the page. Press Run, change a number, and press Run again. Add Callie to your blog or docs with one tag. There's nothing to install and no server to set up.
+With Callie, we stay on the page. Press Run, change a number, and press Run again. Add Callie to your blog or docs with one tag. The code runs in your browser, so there's no Python to install and no server to set up.
 
 ## Try it
 

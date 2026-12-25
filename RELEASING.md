@@ -48,7 +48,7 @@ bartleby release 0.1.0-rc.0
 
 Replace `0.1.0-rc.0` with the candidate's version. `bartleby release` leaves what's under Unreleased where it is, and says in the release notes that this is a candidate. Run the commands it prints: they start the release branch, commit, and push it.
 
-To try the npm package, pack it into a new directory next to the project and install it there, so the version you use day to day stays as it is:
+To try the npm package, pack it into a new directory next to the project and install it there. The version you use day to day stays as it is:
 
 ```sh
 mkdir -p ../candidate-npm
@@ -86,7 +86,7 @@ The release notes say `npm install -g`, but Callie goes in a site's folder. Take
 perl -pi -e 's/npm install -g /npm install /' .bartleby/drafts/*/release-notes.md
 ```
 
-Check the release notes, then run the commands `bartleby release` printed: commit, tag, push, publish, and create the GitHub release. The GitHub release comes last, so the version is published before its notes are. If you started on main, the commands start the release branch first. If a workflow in `.github/workflows/` publishes the release, `bartleby release` says so, and also prints the commands to publish by hand, for when the workflow can't.
+Check the release notes, then run the commands `bartleby release` printed: commit, tag, push, publish, and create the GitHub release. The GitHub release comes last, so the version is published before its notes are. If you started on main, the commands start the release branch first. If a workflow in `.github/workflows/` publishes the release, `bartleby release` says so. It also prints the commands to publish by hand, for when the workflow can't.
 
 ## Bring the release into main
 
@@ -128,6 +128,6 @@ Then release 0.1.1 from [Set the version](#set-the-version), and bring it into m
 
 ## Republish the page
 
-If the Pages workflow publishes the project's page, pushing a version tag publishes it. To publish a page fix between releases, cherry-pick it onto the release branch, then run the Pages workflow from the Actions tab and choose the release branch. Don't run it from main: main's page would show the next dev version.
+If the Pages workflow publishes the project's page, pushing a version tag publishes it. To publish a page fix between releases, cherry-pick it onto the release branch. Then run the Pages workflow from the Actions tab, and choose the release branch. Don't run it from main: main's page would show the next dev version.
 
 Before the first time, in the repository's Settings, under Environments, open github-pages and add a branch rule for `release/*`. To add it from the command line instead, see [Set up GitHub Pages with the gh CLI](https://github.com/codesue/bartleby/blob/main/docs/github-pages.md).
