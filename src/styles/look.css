@@ -142,6 +142,13 @@ button:hover {
 	border-radius: 0 var(--_corner-top) 0 0;
 }
 
+/* High contrast modes draw every border, even a see-through one. */
+@media (forced-colors: active) {
+	.copy {
+		border-width: 0;
+	}
+}
+
 .copy:focus-visible {
 	outline-offset: -2px;
 }
@@ -382,13 +389,22 @@ button:hover {
 	outline-offset: -2px;
 }
 
+/* Tall enough to tap, without pushing the lines of text apart. */
+.output > .question,
+.enter {
+	--_tall: var(--callie-control-size, var(--bartleby-control-size));
+	--_over: calc((var(--_tall) - 1lh) / 2);
+	margin-block: calc(var(--_over) * -1);
+}
+
 .output > .question {
 	gap: 0 calc(var(--_space) * 0.5);
-	margin-block-start: 0;
+	padding-block: var(--_over);
 }
 
 /* A line to write on, right after the question. */
 .answer {
+	min-block-size: 0;
 	padding: 0 0 1px;
 	color: var(--callie-output-ink, var(--_ink));
 	border: 0;
@@ -399,12 +415,6 @@ button:hover {
 	padding: 0;
 	outline: none;
 	border-block-end: 2px solid var(--callie-focus, var(--_accent));
-}
-
-/* Tall enough to tap, without pushing the lines of text apart. */
-.enter {
-	--_tall: var(--callie-control-size, var(--bartleby-control-size));
-	margin-block: calc((1lh - var(--_tall)) / 2);
 }
 
 .output :is(pre, .prompt, .answer) {

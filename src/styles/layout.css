@@ -255,6 +255,14 @@ button,
 }
 
 @media (pointer: coarse) {
+	/* Big enough for a finger. */
+	button,
+	.code,
+	.answer,
+	.ask input {
+		min-block-size: var(--callie-control-size, 44px);
+	}
+
 	/* iOS zooms in on fields with text smaller than this. */
 	.code,
 	.answer {

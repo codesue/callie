@@ -424,6 +424,60 @@ test("touch screens get code big enough that an iPhone won't zoom in", async ({
 	await context.close();
 });
 
+test("everything a finger presses is at least 44px tall", async ({
+	browser,
+	browserName,
+}) => {
+	test.skip(browserName === "firefox", "Firefox can't act as a phone.");
+	const context = await browser.newContext({
+		hasTouch: true,
+		isMobile: true,
+		viewport: { width: 360, height: 740 },
+	});
+	const page = await context.newPage();
+	const ask = 'input("Which moon? ")';
+	await open(
+		page,
+		["", 'class="docs"', "bare"]
+			.map((look, i) => block(ask, `${look} session="${i}"`))
+			.join("") + block("1", 'session="0"'),
+		{ head: css(bartleby, follow, docsLook, bareLook) },
+	);
+	for (const index of [0, 1, 2]) {
+		const { host, run, stop } = parts(page, index);
+		const answer = host.locator(".answer");
+		// Near the edge, where a finger is as likely to land.
+		await host.locator(".code").tap({ position: { x: 16, y: 3 } });
+		await expect(host.locator(".input")).toBeFocused();
+		await run.tap();
+		await expect(answer).toBeVisible();
+		await run.or(stop).focus();
+		const small = await host.evaluate((element) =>
+			[
+				...(element.shadowRoot?.querySelectorAll("button, .code, .question") ??
+					[]),
+			]
+				.filter((part) => part.checkVisibility())
+				.map((part) => ({
+					part: part.className,
+					height: part.getBoundingClientRect().height,
+				}))
+				.filter(({ height }) => height < 43.9),
+		);
+		expect(small).toEqual([]);
+		await host.locator(".question").tap({ position: { x: 60, y: 3 } });
+		await expect(answer).toBeFocused();
+		await stop.tap();
+	}
+	await context.close();
+});
+
+test("high contrast modes draw no stray lines", async ({ page }) => {
+	await page.emulateMedia({ forcedColors: "active" });
+	await open(page, block("x = 1"));
+	expect(await computed(page, ".copy", "border-bottom-width")).toBe("0px");
+});
+
 for (const [name, attributes, beside] of [
 	["code", "", ".source .token-keyword"],
 	["title", 'session="moons"', ".about"],
