@@ -1,7 +1,15 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { isCleanHtml } from "../../src/cli/clean.ts";
 import { importNotebook } from "../../src/cli/import.ts";
 import { type Cell, readNotebook } from "../../src/cli/notebook.ts";
 import { readBlocks } from "../../src/cli/source.ts";
@@ -170,7 +178,16 @@ it("keeps what each cell showed, the way a block would show it", () => {
 });
 
 it("says when it can't read a notebook", () => {
-	for (const source of ["{", "null", "[]", '{"nbformat": 3, "cells": []}'])
+	for (const source of [
+		"{",
+		"null",
+		"[]",
+		'{"nbformat": 3, "cells": []}',
+		book([null as unknown as object]),
+		book([{ ...code("1"), outputs: 5 }]),
+		book([code("1", null as unknown as object)]),
+		book([words("a", { attachments: { "a.png": 1 } })]),
+	])
 		expect(() => readNotebook("a.ipynb", source)).toThrow("callie can read");
 	const metadata = { kernelspec: { language: "R" } };
 	expect(() => readNotebook("a.ipynb", book([], { metadata }))).toThrow(
@@ -266,6 +283,74 @@ it("writes tags and pages with the same blocks", async () => {
 	expect(page).toContain("<title>Moons</title>");
 	expect(page).toContain('display="block"');
 	expect(page).toContain("days &lt; 2");
+});
+
+it("moves pip install into packages when the notebook has run", () => {
+	const log = print(
+		"Collecting snowballstemmer\n  Downloading snowballstemmer-3.1.1.whl (89 kB)\nSuccessfully installed snowballstemmer-3.1.1\nNote: you may need to restart the kernel to use updated packages.\n",
+	);
+	const [alone, mixed, ...others] = only(
+		code("%pip install snowballstemmer", log),
+		code("import snowballstemmer"),
+		code("%pip install humanize\nprint('hi')", log, print("hi\n")),
+	);
+	expect(alone).toMatchObject({
+		code: "import snowballstemmer",
+		packages: ["snowballstemmer"],
+		notes: [],
+	});
+	expect(mixed?.packages).toEqual(["humanize"]);
+	expect(mixed?.shown).toEqual([{ kind: "text", text: "hi\n" }]);
+	expect(others).toEqual([]);
+});
+
+it("writes nothing from a notebook that could run a script", async () => {
+	const run = "window.PWNED = 1";
+	const source = book([
+		words(`# Moons
+<script>${run}</script>
+
+Hi <img src=x onerror="${run}"> [a](javascript:${run}) <iframe src="//a.com">
+
+<div title="
+
+[b](<onmouseover=${run}//>)`),
+		code(
+			"%pip install a>=1```<img/src=x/onerror=PWNED=1>\n1",
+			value({ "text/html": `<table onclick="${run}"><tr><td>1</table>` }),
+		),
+		code("2", {
+			...value({ "image/png": PNG }),
+			metadata: { "image/png": { width: `1" onload="${run}`, height: 2 } },
+		}),
+		code("3", value({ "image/svg+xml": `<svg><script>${run}</script></svg>` })),
+		code("4", value({ "image/png": "c2hvcnQ=", "text/plain": ["a", 5] })),
+		code("!ls \u001b]0;PWNED\u0007"),
+	]);
+	const page = await convert(source, "moons.html");
+	expect(
+		isCleanHtml(page.slice(page.indexOf("<main>"), page.indexOf("<callie-py"))),
+	).toBe(true);
+	const text = await convert(source, "other.md");
+	for (const written of [page, text]) {
+		expect(written).not.toMatch(/<script>|<iframe|\son(?:error|load|click)=/);
+		expect(written).toContain('width="1" height="1"');
+	}
+	expect(said.join("\n")).toContain("left out <script>, onerror, ");
+	expect(said.join("\n")).toContain("has an SVG that can do more than draw");
+	// A terminal takes orders from these.
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: that's the point
+	expect(said.join("")).not.toMatch(/[\u0007\u001b]/);
+	expect(await readdir(path.join(folder, "moons-figures"))).toEqual([
+		"moons-figure-1.png",
+	]);
+});
+
+it("doesn't write through a link that someone left in its way", async () => {
+	const outside = path.join(folder, "outside.md");
+	await symlink(outside, path.join(folder, "moons.md"));
+	await expect(convert(MOONS)).rejects.toThrow("is already there");
+	expect(await readdir(folder)).not.toContain("outside.md");
 });
 
 it("never replaces a file", async () => {

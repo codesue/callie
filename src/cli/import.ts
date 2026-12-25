@@ -1,21 +1,24 @@
 // callie import: turns a notebook into Markdown or a page, with its code in
 // blocks and its outputs saved.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { micromark } from "micromark";
 import { gfmTable, gfmTableHtml } from "micromark-extension-gfm-table";
 import { math, mathHtml } from "micromark-extension-math";
 import pack from "../../package.json" with { type: "json" };
 import { dedent, plural } from "../text.ts";
+import { cleanMarkdown, isCleanHtml } from "./clean.ts";
 import {
 	type Cell,
+	FAILS,
 	type Picture,
 	readNotebook,
 	type Shown,
 } from "./notebook.ts";
 import { Problem } from "./problem.ts";
 import { kindOf, merge } from "./save.ts";
+import { say } from "./say.ts";
 import { addressFrom } from "./server.ts";
 import {
 	codeBlock,
@@ -91,7 +94,9 @@ export async function importNotebook(options: ImportOptions): Promise<true> {
 	for (const file of [to, ...pictures.keys()]) {
 		const old = await readFile(file).catch(() => undefined);
 		// The same notebook can become both Markdown and a page.
-		if (old && !pictures.get(file)?.bytes.equals(old))
+		const same = old && pictures.get(file)?.bytes.equals(old);
+		// A link that leads nowhere is still in the way.
+		if (!same && (await lstat(file).catch(() => undefined)))
 			throw new Problem(
 				`${file} is already there, and callie import doesn't replace files.`,
 				file === to
@@ -104,13 +109,12 @@ export async function importNotebook(options: ImportOptions): Promise<true> {
 	await writeFile(to, text);
 
 	const shown = path.relative(process.cwd(), path.resolve(to)) || to;
-	for (const [line, note] of writer.notes)
-		console.log(`${shown}:${line}: ${note}`);
+	for (const [line, note] of writer.notes) say(`${shown}:${line}: ${note}`);
 	const bare = text
 		.split("\n")
 		.flatMap((line, i) => (/<img .*alt="">/.test(line) ? [i + 1] : []));
 	if (bare.length > 0)
-		console.log(
+		say(
 			`${shown}:${bare[0]}: ${bare.length === 1 ? "this figure has" : `${bare.length} figures have`} no description. Say what ${bare.length === 1 ? "it" : "each one"} shows in its alt text${bare.length === 1 ? "" : `, on lines ${bare.join(", ")}`}.`,
 		);
 	const count = [
@@ -118,13 +122,13 @@ export async function importNotebook(options: ImportOptions): Promise<true> {
 		pictures.size > 0 && plural(pictures.size, "picture"),
 	].filter(Boolean);
 	const gap = writer.notes.length + bare.length > 0 ? "\n" : "";
-	console.log(`${gap}Wrote ${shown}, with ${count.join(" and ")}.`);
+	say(`${gap}Wrote ${shown}, with ${count.join(" and ")}.`);
 	if (isPage(to) && !RELEASED)
-		console.log(
-			"It loads Callie from callie/callie.js, so copy the dist folder there.",
+		say(
+			"It loads Callie from callie/callie.js, so put a copy of Callie's dist folder next to it, named callie.",
 		);
 	if (writer.blocks > 0)
-		console.log(
+		say(
 			`To check that each block runs in a browser, and draw its figures in your page's colors:\n  npx ${pack.name} save ${/\s/.test(shown) ? `"${shown}"` : shown}`,
 		);
 	return true;
@@ -132,6 +136,22 @@ export async function importNotebook(options: ImportOptions): Promise<true> {
 
 /** A formula on lines of its own, which Markdown wants the $$ on lines of their own for. */
 const FORMULA = /^\$\$[ \t]*(\S(?:(?!\$\$|\n\n)[\s\S])*?)[ \t]*\$\$[ \t]*$/gm;
+
+function pageHtml(markdown: string): string {
+	const write = (allowDangerousHtml: boolean) =>
+		micromark(markdown.replace(FORMULA, "$$$$\n$1\n$$$$"), {
+			allowDangerousHtml,
+			extensions: [gfmTable(), math()],
+			// Browsers show MathML without a library or a style sheet.
+			htmlExtensions: [
+				gfmTableHtml(),
+				mathHtml({ output: "mathml", strict: false, throwOnError: false }),
+			],
+		});
+	// Looked at again as a browser reads it, in case the Markdown fooled the cleaner.
+	const html = write(true);
+	return isCleanHtml(html) ? html : write(false);
+}
 
 /** Writes a notebook's cells in order, and keeps track of the line it's on. */
 class Writer {
@@ -178,29 +198,33 @@ class Writer {
 	/** Leaves a note about whatever comes next. */
 	#note(note: string): void {
 		const line = this.#text.split("\n").length + (this.#text ? 1 : 0);
-		this.notes.push([line, note]);
+		const keep = this.#page || this.#tags ? "data-keep" : "keep";
+		const advice = ` To keep that when you save, add ${keep} to its output.`;
+		this.notes.push([line, note === FAILS ? note + advice : note]);
 	}
 
 	#words({
 		markdown: words,
 		pictures,
+		notes,
 	}: Extract<Cell, { kind: "words" }>): void {
 		let text = words;
 		for (const [name, picture] of pictures) {
 			const address = this.#add(picture);
 			for (const written of [name, encodeURI(name)])
-				text = text.replaceAll(`(attachment:${written}`, `(${address}`);
+				for (const start of ["(", '"', "'"])
+					text = text.replaceAll(
+						`${start}attachment:${written}`,
+						`${start}${address}`,
+					);
 		}
-		if (this.#page)
-			text = micromark(text.replace(FORMULA, "$$$$\n$1\n$$$$"), {
-				allowDangerousHtml: true,
-				extensions: [gfmTable(), math()],
-				// Browsers show MathML without a library or a style sheet.
-				htmlExtensions: [
-					gfmTableHtml(),
-					mathHtml({ output: "mathml", throwOnError: false }),
-				],
-			});
+		const { markdown, removed } = cleanMarkdown(text);
+		text = this.#page ? pageHtml(markdown) : markdown;
+		for (const note of new Set(notes)) this.#note(note);
+		if (removed.length > 0)
+			this.#note(
+				`left out ${removed.join(", ")}, which can run code or change the rest of the page. If you trust the notebook, add it back by hand.`,
+			);
 		this.#put(text);
 	}
 

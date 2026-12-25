@@ -2,6 +2,7 @@
 // code needs, and what each cell showed.
 
 import { overwrite, writeText } from "../text.ts";
+import { isCleanSvg } from "./clean.ts";
 import { plainHtml } from "./html.ts";
 import { PACKAGES, STANDARD } from "./imports.generated.ts";
 import { Problem } from "./problem.ts";
@@ -41,7 +42,12 @@ export type Shown =
 	| { kind: "figure"; picture: Picture };
 
 export type Cell =
-	| { kind: "words"; markdown: string; pictures: Map<string, Picture> }
+	| {
+			kind: "words";
+			markdown: string;
+			pictures: Map<string, Picture>;
+			notes: string[];
+	  }
 	/** Settings for a site builder, at the top of a notebook. */
 	| { kind: "settings"; text: string }
 	| {
@@ -55,7 +61,34 @@ export type Cell =
 			notes: string[];
 	  };
 
-const join = (text: Text = "") => (Array.isArray(text) ? text.join("") : text);
+/** The text, or nothing if a broken notebook has something else there. */
+const join = (text: Text = "") =>
+	[text]
+		.flat()
+		.filter((part) => typeof part === "string")
+		.join("");
+
+/** The note for a cell that ends with an error. */
+export const FAILS = "ends with an error.";
+
+const isRecord = (value: unknown) =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Whether everything that this file reads has the shape it should. */
+const isCell = (cell: RawCell) =>
+	isRecord(cell) &&
+	(cell.attachments === undefined ||
+		(isRecord(cell.attachments) &&
+			Object.values(cell.attachments).every(isRecord))) &&
+	(cell.outputs === undefined ||
+		(Array.isArray(cell.outputs) &&
+			cell.outputs.every(
+				(output) =>
+					isRecord(output) &&
+					[output.data, output.metadata].every(
+						(part) => part === undefined || isRecord(part),
+					),
+			)));
 
 export function readNotebook(file: string, source: string): Cell[] {
 	let book: {
@@ -71,14 +104,15 @@ export function readNotebook(file: string, source: string): Cell[] {
 	} catch {
 		book = {};
 	}
-	const { cells, metadata = {} } = book ?? {};
-	if (!Array.isArray(cells) || (book.nbformat ?? 0) < 4)
+	const { cells, metadata } = book ?? {};
+	if (!Array.isArray(cells) || !cells.every(isCell) || (book.nbformat ?? 0) < 4)
 		throw new Problem(
 			`${file} isn't a notebook that callie can read.`,
 			"Open it in Jupyter, save it, and try again.",
 		);
-	const language =
-		metadata.language_info?.name ?? metadata.kernelspec?.language ?? "python";
+	const language = String(
+		metadata?.language_info?.name ?? metadata?.kernelspec?.language ?? "python",
+	);
 	if (!/^i?python/i.test(language))
 		throw new Problem(
 			`${file} is written in ${language}, and Callie runs Python.`,
@@ -96,16 +130,19 @@ export function readNotebook(file: string, source: string): Cell[] {
 		if (!text.trim() && !cell.outputs?.length) continue;
 		if (cell.cell_type === "markdown") {
 			const pictures = new Map<string, Picture>();
+			const notes: string[] = [];
 			for (const [name, data] of Object.entries(cell.attachments ?? {})) {
 				const picture = pictureIn(data);
-				if (picture) pictures.set(name, picture);
+				if (picture === "unsafe") notes.push(UNSAFE_SVG);
+				else if (picture) pictures.set(name, picture);
 			}
-			read.push({ kind: "words", markdown: text.trim(), pictures });
+			read.push({ kind: "words", markdown: text.trim(), pictures, notes });
 		} else if (cell.cell_type === "code") {
 			const code = readCode(text, named);
 			packages.push(...code.packages);
-			if (!code.code && !cell.outputs?.length) continue;
-			const { shown, notes } = readOutputs(cell.outputs ?? []);
+			// What pip printed isn't worth keeping either.
+			if (!code.code && (!cell.outputs?.length || code.installs)) continue;
+			const { shown, notes } = readOutputs(cell.outputs ?? [], code.installs);
 			read.push({
 				...code,
 				packages: [...new Set(packages)],
@@ -143,7 +180,7 @@ function* installs(text: string): Generator<string> {
 		for (const word of names?.split(/\s+/) ?? []) {
 			const name = word.replace(/["']/g, "");
 			if (
-				/^[a-z][\w.\-[\]]*(?:[<>=!~].*)?$/i.test(name) &&
+				/^[a-z][\w.\-[\]]*(?:[<>=!~][\w.,<>=!~*+-]*)?$/i.test(name) &&
 				!/\.txt$/.test(name)
 			)
 				yield name;
@@ -219,6 +256,7 @@ function readCode(text: string, named: Set<string>) {
 		packages: [...new Set(packages)],
 		only,
 		notes: [...new Set(notes)],
+		installs: text.split("\n").some((line) => INSTALL.test(line)),
 	};
 }
 
@@ -227,15 +265,25 @@ function readCode(text: string, named: Set<string>) {
 /** What %time adds to the output. A block has no %time. */
 const TIMES = /^(?:CPU times: .*|Wall time: .*)\n?/gm;
 
+/** What pip says while it installs. */
+const PIP =
+	/^(?:(?:Defaulting to user installation|Requirement already satisfied|Collecting|Installing collected packages|Successfully installed|Attempting uninstall|Note: you may need to restart the kernel|WARNING: |\[notice\]).*|\s+(?:Downloading|Using cached|Preparing metadata|Installing build|Getting requirements|Found existing|Uninstalling|Successfully uninstalled|━).*|(?:Downloading|Using cached) \S+\.(?:whl|tar\.gz).*)\n?/gm;
+
+const UNSAFE_SVG =
+	"has an SVG that can do more than draw, such as run a script, so it's left out. Save it as a PNG in the notebook, and import that again.";
+
 /** What Matplotlib's functions return says nothing next to the figure itself. */
 const HANDLE =
 	/<matplotlib\.|<BarContainer |<Figure size |^<Axes|^Text\(|^\[?<mpl_toolkits/;
 
-function readOutputs(outputs: RawOutput[]) {
+function readOutputs(outputs: RawOutput[], installs: boolean) {
 	const shown: Shown[] = [];
 	const notes: string[] = [];
 	const print = (text: string) => {
-		const { finished, line } = writeText("", text.replace(TIMES, ""));
+		const { finished, line } = writeText(
+			"",
+			text.replace(TIMES, "").replace(installs ? PIP : /$^/, ""),
+		);
 		const plain = finished + overwrite(line);
 		if (plain.trim()) shown.push({ kind: "text", text: plain });
 	};
@@ -251,13 +299,15 @@ function readOutputs(outputs: RawOutput[]) {
 		printed = "";
 		if (output.output_type === "error") {
 			print(`${output.ename}: ${output.evalue}`);
-			notes.push(
-				"ends with an error. To keep that when you save, mark its output with keep.",
-			);
+			notes.push(FAILS);
 			continue;
 		}
 		const { data = {}, metadata } = output;
 		const picture = pictureIn(data, metadata);
+		if (picture === "unsafe") {
+			notes.push(UNSAFE_SVG);
+			continue;
+		}
 		if (picture) {
 			shown.push({ kind: "figure", picture });
 			continue;
@@ -278,21 +328,27 @@ function readOutputs(outputs: RawOutput[]) {
 function pictureIn(
 	data: Data,
 	metadata: RawOutput["metadata"] = {},
-): Picture | undefined {
-	const png = join(data["image/png"]);
-	if (png) {
-		const bytes = Buffer.from(png, "base64");
-		const size = metadata["image/png"];
+): Picture | "unsafe" | undefined {
+	const png = Buffer.from(join(data["image/png"]), "base64");
+	if (png.length > 24 && png.toString("latin1", 1, 4) === "PNG") {
+		const { width, height } = metadata["image/png"] ?? {};
+		// Without a size in the notebook, a PNG starts with its own.
+		const sized = isSize(width) && isSize(height);
 		return {
 			type: "png",
-			bytes,
-			// Without a size in the notebook, a PNG starts with its own.
-			width: size?.width ?? bytes.readUInt32BE(16),
-			height: size?.height ?? bytes.readUInt32BE(20),
+			bytes: png,
+			width: sized ? width : png.readUInt32BE(16),
+			height: sized ? height : png.readUInt32BE(20),
 		};
 	}
-	const jpeg = join(data["image/jpeg"]);
-	if (jpeg) return { type: "jpg", bytes: Buffer.from(jpeg, "base64") };
+	const jpeg = Buffer.from(join(data["image/jpeg"]), "base64");
+	if (jpeg.length > 2 && jpeg.readUInt16BE(0) === 0xffd8)
+		return { type: "jpg", bytes: jpeg };
 	const svg = join(data["image/svg+xml"]);
-	return svg ? { type: "svg", bytes: Buffer.from(svg) } : undefined;
+	if (!svg) return undefined;
+	return isCleanSvg(svg) ? { type: "svg", bytes: Buffer.from(svg) } : "unsafe";
 }
+
+/** A notebook can hold anything, and this goes in the page. */
+const isSize = (size: unknown) =>
+	typeof size === "number" && Number.isFinite(size) && size > 0;

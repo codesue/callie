@@ -5,9 +5,9 @@ import type { Node } from "../../src/plugins/blocks.ts";
 import callieRemark from "../../src/plugins/remark.ts";
 
 /** The tree after the plugin, or the message it stops with. */
-function plugin(markdown: string): Node {
+function plugin(markdown: string, base?: string): Node {
 	const tree = fromMarkdown(markdown) as Node;
-	callieRemark()(tree, {
+	callieRemark({ base })(tree, {
 		fail(message) {
 			throw new Error(message);
 		},
@@ -81,4 +81,27 @@ it("stops at an attribute it doesn't know", () => {
 	expect(() => plugin("```python run sesion=a\n1\n```")).toThrow(
 		"This code block has sesion, which isn't an attribute of Callie's.",
 	);
+});
+
+it("puts the site's base in front of a saved figure's address, once", () => {
+	const figure = (top: string) => `\`\`\`python run
+1
+\`\`\`
+
+<picture slot="output">
+<source srcset="${top}images/a-dark.png" media="(prefers-color-scheme: dark)">
+<img src="${top}images/a.png" alt="In /images/">
+</picture>
+`;
+	const written = (top: string, base?: string) =>
+		plugin(figure(top), base).children?.[0]?.children?.[1]?.value;
+	const picture = (top: string) => figure(top).split("\n\n")[1]?.trim();
+	for (const base of ["/blog", "/blog/"]) {
+		expect(written("/", base)).toBe(picture("/blog/"));
+		expect(written("/blog/", base)).toBe(picture("/blog/"));
+		expect(written("", base)).toBe(picture(""));
+		expect(written("//a.com/", base)).toBe(picture("//a.com/"));
+	}
+	expect(written("/", "/")).toBe(picture("/"));
+	expect(written("/")).toBe(picture("/"));
 });

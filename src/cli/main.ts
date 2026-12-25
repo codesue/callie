@@ -5,6 +5,7 @@ import pack from "../../package.json" with { type: "json" };
 import { importNotebook } from "./import.ts";
 import { Problem } from "./problem.ts";
 import { save } from "./save.ts";
+import { plain } from "./say.ts";
 
 const HELP = `Usage: callie <command> [options]
 
@@ -139,6 +140,6 @@ try {
 	process.exitCode = (await main(process.argv.slice(2))) ? 0 : 1;
 } catch (error) {
 	if (!(error instanceof Problem)) throw error;
-	console.error(`${error.message}\n${error.next}`);
+	console.error(plain(`${error.message}\n${error.next}`));
 	process.exitCode = 2;
 }
