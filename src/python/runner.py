@@ -27,7 +27,9 @@ import sys
 import traceback
 import types
 
+# The most a run sends. More would slow the page down until Stop can't be pressed.
 MAX_OUTPUT = 200_000
+MAX_RESULTS = 1_000
 MAX_REPR = 50_000
 
 BACKEND = "callie_matplotlib"
@@ -173,6 +175,7 @@ class Runner:
         self._sources = {}
         self._files = set()
         self._written = 0
+        self._results = self._result_text = 0
         self._current = None
         self._shown = []
         self._session = None
@@ -194,6 +197,7 @@ class Runner:
         Figures are drawn in `ink`, to go on `paper`. Both are colors such as #1f1e1c.
         """
         self._written = 0
+        self._results = self._result_text = 0
         self._shown = []
         self._session = session
         self._rich = rich
@@ -234,6 +238,18 @@ class Runner:
         if self._written >= MAX_OUTPUT:
             self.flush_text()
             self.send("cut", limit=MAX_OUTPUT)
+
+    def _has_room(self, text=""):
+        """Whether the page can take one more value or figure. If not, says so once."""
+        full = self._results > MAX_RESULTS or self._result_text > MAX_OUTPUT
+        if full:
+            return False
+        self._results += 1
+        self._result_text += len(text)
+        if self._results <= MAX_RESULTS and self._result_text <= MAX_OUTPUT:
+            return True
+        self.send("cut")
+        return False
 
     def flush_text(self):
         for stream in self._streams.values():
@@ -380,7 +396,7 @@ class Runner:
             raise RuntimeError("input() only works until its block finishes.")
         self.flush_text()
         try:
-            answer = self._ask(str(prompt), secret)
+            answer = self._ask(str(prompt)[-MAX_REPR:], secret)
         except NotImplementedError as error:
             self._end_with(_CantAsk(str(error)))
             raise self._ending from None
@@ -516,10 +532,9 @@ class Runner:
             html = value._repr_html_()
             if isinstance(html, str):
                 details["html"] = html
-        text = repr(value)
-        if len(text) > MAX_REPR:
-            text = text[:MAX_REPR] + "..."
-        self.send("value", text=text, **details)
+        text = _clip(repr(value))
+        if self._has_room(text):
+            self.send("value", text=text, **details)
 
     def _open_figures(self):
         pyplot = sys.modules.get("matplotlib.pyplot")
@@ -540,6 +555,8 @@ class Runner:
             pyplot.close("all")
 
     def _send_figure(self, figure):
+        if not self._has_room():
+            return
         self._shown.append(figure)
         settings = sys.modules["matplotlib"].rcParams
         edge = settings["patch.edgecolor"]
@@ -589,11 +606,14 @@ class Runner:
         self._trim(details)
         frames = details.stack
         line = frames[-1].lineno if frames else getattr(error, "lineno", None)
+        text = "".join(details.format()).rstrip("\n")
+        if len(message) > MAX_REPR:
+            text = text.replace(message, _clip(message))
         self.send(
             "error",
             type=type(error).__name__,
-            message=message,
-            traceback="".join(details.format()).rstrip("\n"),
+            message=_clip(message),
+            traceback=text[-MAX_OUTPUT:],
             line=line if isinstance(line, int) else None,
             missing=missing,
             standard=missing in sys.stdlib_module_names,
@@ -672,6 +692,10 @@ def _cancel_tasks(module):
         context = task.get_context() if hasattr(task, "get_context") else {}
         if context.get(_module) is module:
             task.cancel()
+
+
+def _clip(text):
+    return text if len(text) <= MAX_REPR else text[:MAX_REPR] + "..."
 
 
 def _ends_with_semicolon(source, statement):

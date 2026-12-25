@@ -113,7 +113,7 @@ export class PyodideRuntime implements Runtime {
 				onEvent({
 					kind: "unavailable",
 					message:
-						"Python crashed, so it restarted. Variables from earlier runs are gone.",
+						"Python crashed, so it restarted, and variables from earlier runs are gone. Press Run to try again.",
 					detail: message.detail,
 				});
 				this.#restart();

@@ -51,6 +51,9 @@ const TEMPLATE = `
 /** Blocks on the page by session name, so each can say how many others share it. */
 const sessions = new Map<string, Set<CalliePy>>();
 
+/** Sessions that changed, to describe once all the changes are in. */
+const changed = new Set<string>();
+
 /** Every block that's on the page now. */
 const blocks = new Set<CalliePy>();
 
@@ -150,7 +153,10 @@ export class CalliePy extends Base {
 		if (!this.#ready) return;
 		if (name === "bare") this.#applyStyles();
 		else if (name === "session" && this.isConnected) this.#joinSession();
-		else for (const block of [this, ...this.#members()]) block.#describe();
+		else {
+			this.#describe();
+			CalliePy.#describeSoon(this.#session);
+		}
 	}
 
 	// ---------- What a page can call ----------
@@ -294,6 +300,11 @@ export class CalliePy extends Base {
 		);
 		this.#reset.addEventListener("click", () => this.reset());
 		this.#copy.addEventListener("click", () => this.copy());
+		// The space around the code is part of the field, so one line is easy to tap.
+		this.#code.addEventListener("click", (event) => {
+			if (event.target !== this.#code) return;
+			(this.#editor ?? this.#input).focus();
+		});
 		this.#input.addEventListener("input", () => {
 			this.#paint();
 			this.#setChanged(true);
@@ -355,16 +366,40 @@ export class CalliePy extends Base {
 		if (this.#session) {
 			const members = sessions.get(this.#session) ?? new Set();
 			sessions.set(this.#session, members.add(this));
-			for (const member of members) member.#describe();
+			CalliePy.#describeSoon(this.#session);
 		} else this.#describe();
 	}
 
 	#leaveSession(): void {
-		const members = this.#session && sessions.get(this.#session);
+		const session = this.#session;
 		this.#session = undefined;
-		if (!members) return;
-		members.delete(this);
-		for (const member of members) member.#describe();
+		if (session && sessions.get(session)?.delete(this))
+			CalliePy.#describeSoon(session);
+	}
+
+	/** Pages add many blocks at once, so each session is described after the last one. */
+	static #describeSoon(session: string | undefined): void {
+		if (!session) return;
+		if (changed.size === 0)
+			queueMicrotask(() => {
+				const names = [...changed];
+				changed.clear();
+				for (const name of names) CalliePy.#describeSession(name);
+			});
+		changed.add(session);
+	}
+
+	/** Describes a session's blocks, and looks up where each one runs only once. */
+	static #describeSession(name: string): void {
+		const groups = new Map<string | undefined, CalliePy[]>();
+		for (const block of sessions.get(name) ?? []) {
+			const place = JSON.stringify(block.#place());
+			groups.set(place, [...(groups.get(place) ?? []), block]);
+		}
+		for (const [place, members] of groups) {
+			members.sort(inPageOrder);
+			for (const block of members) block.#describe(place ? members : []);
+		}
 	}
 
 	/** The blocks that share this one's variables, in the order they're on the page. */
@@ -373,18 +408,15 @@ export class CalliePy extends Base {
 		const members = [...(sessions.get(this.#session ?? "") ?? [])].filter(
 			(block) => place && CalliePy.runsIn(block, place),
 		);
-		return members.sort((a, b) =>
-			a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-		);
+		return members.sort(inPageOrder);
 	}
 
 	/** The lines above the code: where it runs, and who shares its variables. */
-	#describe(): void {
+	#describe(members = this.#members()): void {
 		const facts: [string, string][] = [];
 		const place = this.#place();
 		if (place && place.kind !== "pyodide")
 			facts.push(["place", `Runs on ${place.host}`]);
-		const members = this.#members();
 		// While the blocks run, the button stays where it was pressed.
 		const top = members.find((block) => block.#stopAll) ?? members[0];
 		const first = members.length > 1 && top === this;
@@ -465,7 +497,7 @@ export class CalliePy extends Base {
 		}
 		this.#stopAll = undefined;
 		this.#sayAll(last);
-		for (const block of this.#members()) block.#describe();
+		CalliePy.#describeSoon(this.#session);
 		if (last) this.#speak(last);
 	}
 
@@ -477,7 +509,9 @@ export class CalliePy extends Base {
 		try {
 			const place = this.#place();
 			if (!place) {
-				this.#problem("This block's server address isn't a web address.");
+				this.#problem(
+					"This block's server address isn't a web address. The page's author needs to fix it.",
+				);
 				return;
 			}
 			if (!(await this.#agreed(place, signal))) {
@@ -515,6 +549,7 @@ export class CalliePy extends Base {
 			this.#say(null);
 		} finally {
 			this.#controller = undefined;
+			this.#output.end();
 			this.#setState("idle");
 			// The theme may have changed while the code ran.
 			this.#matchTheme();
@@ -533,7 +568,7 @@ export class CalliePy extends Base {
 			case "running":
 				this.#ran = true;
 				this.#figures = 0;
-				this.#output.clear();
+				this.#output.start();
 				this.#setState("running");
 				this.#sayRunningSoon();
 				break;
@@ -541,9 +576,7 @@ export class CalliePy extends Base {
 				this.#output.text(event);
 				break;
 			case "cut":
-				this.#output.note(
-					`This printed more than Callie shows, so the rest is left out after ${event.limit.toLocaleString("en-US")} characters.`,
-				);
+				this.#output.cut(event);
 				break;
 			case "value":
 				this.#output.value(event);
@@ -649,13 +682,22 @@ export class CalliePy extends Base {
 	#hints({ type, missing, standard }: RunEvent & { kind: "error" }): string[] {
 		const place = this.#place();
 		if (missing && place && place.kind !== "pyodide")
-			return [`${missing} isn't installed on ${place.host}.`];
+			return [
+				`${missing} isn't installed on ${place.host}. The page's author can add it there.`,
+			];
 		if (standard)
 			return [
 				`${missing} is part of Python, but it doesn't work in the browser.`,
 			];
 		if (missing) {
-			const listed = this.#packages.map(packageName);
+			// Blocks in a session share its packages too.
+			const listed = [
+				...new Set(
+					[this, ...this.#members()].flatMap((block) =>
+						block.#packages.map(packageName),
+					),
+				),
+			];
 			return [
 				`${missing} isn't available here. This block can use Python's standard library${
 					listed.length > 0 ? ` and ${listed.join(", ")}` : ""
@@ -953,6 +995,9 @@ export class CalliePy extends Base {
 		this.#spoken.textContent = text;
 	}
 }
+
+const inPageOrder = (a: Node, b: Node) =>
+	a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 
 const runAllLabel = (count: number) =>
 	count === 2 ? "Run both" : `Run all ${count}`;

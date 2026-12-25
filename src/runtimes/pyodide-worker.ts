@@ -7,7 +7,7 @@ import { PYODIDE_FILES } from "../pyodide.generated.ts";
 import runnerSource from "../python/runner.py";
 import { waitForAnswer } from "./answer.ts";
 import { interruptBuffer } from "./interrupt.ts";
-import type { RunEvent, RunRequest } from "./types.ts";
+import { MOST_TEXT, type RunEvent, type RunRequest } from "./types.ts";
 
 export type ToWorker =
 	| {
@@ -53,6 +53,8 @@ let pyodide: PyodideAPI | undefined;
 let runner: Runner | undefined;
 let current = -1;
 let failed = false;
+/** How many characters C code has printed in this run. */
+let printed = 0;
 /** Where answers arrive on pages that can share memory with this worker. */
 let memory: SharedArrayBuffer | undefined;
 
@@ -198,9 +200,13 @@ async function start(url: string, interrupt?: Int32Array): Promise<void> {
 	landed("pyodide.mjs");
 	pyodide = await module.loadPyodide({ indexURL: url, packageBaseUrl: url });
 	landed("pyodide.asm.mjs");
-	// Text printed by C code skips Python's sys.stdout and arrives here.
-	const fromC = (stream: "stdout" | "stderr") => (text: string) =>
+	// Text printed by C code skips Python's sys.stdout and arrives here. The block
+	// shows only so much, and sending more would keep the page too busy for Stop.
+	const fromC = (stream: "stdout" | "stderr") => (text: string) => {
+		if (printed > MOST_TEXT) return;
+		printed += text.length + 1;
 		send({ kind: "text", stream, text: `${text}\n` });
+	};
 	pyodide.setStdout({ batched: fromC("stdout") });
 	pyodide.setStderr({ batched: fromC("stderr") });
 	// WebKit, which Safari uses, leaves a worker running after terminate() while its
@@ -325,16 +331,16 @@ function explain(
 	else if (pinned && version)
 		message = `${asked} isn't available in the browser. The version that runs here is ${version}.`;
 	else if (pinned && blocker?.toLowerCase() === name.toLowerCase())
-		message = `PyPI has no version of ${name} that matches ${asked} and runs in the browser.`;
+		message = `PyPI has no version of ${name} that matches ${asked} and runs in the browser. The page's author can pick another version.`;
 	else if (blocker)
 		message =
 			blocker.toLowerCase() === name.toLowerCase()
-				? `${name} can't run in the browser. PyPI has no WebAssembly build of it.`
-				: `${name} can't run in the browser. It needs ${blocker}, and PyPI has no WebAssembly build of that.`;
+				? `${name} can't run in the browser. PyPI has no WebAssembly build of it. The page's author can run this block on a server.`
+				: `${name} can't run in the browser. It needs ${blocker}, and PyPI has no WebAssembly build of that. The page's author can run this block on a server.`;
 	else if (problem === "missing")
 		message = requirement.includes("://")
-			? `Couldn't find ${name} at the address this page gives.`
-			: `Couldn't find ${name} on PyPI.`;
+			? `Couldn't find ${name} at the address this page gives. The page's author needs to fix it.`
+			: `Couldn't find ${name} on PyPI. The page's author needs to check its name.`;
 	return { message, detail: reason };
 }
 
@@ -344,6 +350,7 @@ async function run(id: number, request: RunRequest): Promise<void> {
 	if (!pyodide || !runner) return;
 	current = id;
 	failed = false;
+	printed = 0;
 	const missing = await install(pyodide, request.packages);
 	label = "";
 	if (missing) {

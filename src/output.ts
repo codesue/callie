@@ -3,7 +3,7 @@
 
 import { colorsOf, contrast, isDark } from "./colors.ts";
 import { LONGEST_ANSWER } from "./runtimes/answer.ts";
-import type { RunEvent } from "./runtimes/types.ts";
+import { MOST_RESULTS, MOST_TEXT, type RunEvent } from "./runtimes/types.ts";
 import { overwrite, withoutColors, writeText } from "./text.ts";
 
 type EventOf<Kind extends RunEvent["kind"]> = Extract<RunEvent, { kind: Kind }>;
@@ -14,6 +14,12 @@ body { margin: 0; overflow-wrap: anywhere; }
 table { border-collapse: collapse; }
 th, td { padding: 4px 12px 4px 0; text-align: end; border: 0; border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 img, svg { max-width: 100%; height: auto; }`;
+
+/**
+ * How many times text can go between stdout and stderr and still be told apart.
+ * Each turn takes an element, and tens of thousands freeze the page.
+ */
+const MOST_TURNS = 2000;
 
 /** Which theme each <source> in a saved <picture> is for. */
 const themes = new WeakMap<HTMLSourceElement, string>();
@@ -44,6 +50,15 @@ export class OutputView {
 	#tail = new Text();
 	#line = "";
 	#pending = false;
+	/** How much this run has shown, to stop at a limit. */
+	#length = 0;
+	#results = 0;
+	#turns = 0;
+	/** What the block has already said is left out. */
+	readonly #cuts = new Set<string>();
+	/** Whether the run is going, and the HTML results that aren't laid out yet. */
+	#running = false;
+	#unloaded = 0;
 	/** The code ended with an error, so its last line should be in view. */
 	#ended = false;
 	/** Figures with a clear background, and the colors they were drawn in. */
@@ -72,11 +87,39 @@ export class OutputView {
 	clear(): void {
 		this.element.replaceChildren();
 		this.element.hidden = true;
+		this.element.style.minBlockSize = "";
+		this.#length = this.#results = this.#turns = this.#unloaded = 0;
+		this.#cuts.clear();
 		this.element.setAttribute("aria-label", "Output");
 		this.#stream = undefined;
 		this.#spoken = this.#news = this.#waiting = "";
 		this.#drawn.clear();
 		this.#sources = [];
+	}
+
+	/**
+	 * Clears the panel for a run. It stays as tall as it was until the run ends,
+	 * so the page below doesn't jump up and back down.
+	 */
+	start(): void {
+		const height = this.element.offsetHeight;
+		this.clear();
+		this.#running = true;
+		if (height === 0) return;
+		this.element.style.minBlockSize = `${height}px`;
+		this.element.hidden = false;
+	}
+
+	/** Makes the panel fit what the run showed. */
+	end(): void {
+		this.#running = false;
+		this.#fit();
+	}
+
+	#fit(): void {
+		if (this.#running || this.#unloaded > 0) return;
+		this.element.style.minBlockSize = "";
+		if (this.empty) this.element.hidden = true;
 	}
 
 	/** Shows the output the author saved in the page, labeled as saved. */
@@ -99,7 +142,7 @@ export class OutputView {
 			if (element.matches("picture")) this.#showPicture(element);
 		}
 		this.matchTheme();
-		this.#settle();
+		this.#settle(false);
 	}
 
 	/** Gets ready to pick the version of a saved figure that goes with this block. */
@@ -140,10 +183,35 @@ export class OutputView {
 
 	/** Text can arrive thousands of times a second, so it shows once a frame. */
 	text({ stream, text }: EventOf<"text">): void {
-		if (stream !== this.#waitingStream) this.#write();
+		// C code and servers send text that runner.py doesn't count.
+		const room = MOST_TEXT - this.#length;
+		if (text.length > room) this.cut({ kind: "cut", limit: MOST_TEXT });
+		if (room <= 0) return;
+		this.#length += text.length;
+		if (stream !== this.#waitingStream && this.#turns < MOST_TURNS) {
+			this.#write();
+			this.#turns++;
+			this.#waitingStream = stream;
+		}
 		if (!this.#waiting) requestAnimationFrame(() => this.#write());
-		this.#waitingStream = stream;
-		this.#waiting += text;
+		this.#waiting += text.slice(0, room);
+	}
+
+	/** Says once that the rest is left out. */
+	cut({ limit }: EventOf<"cut">): void {
+		const text = limit
+			? `This printed more than Callie shows, so the rest is left out after ${limit.toLocaleString("en-US")} characters.`
+			: "This showed more results than Callie keeps, so the rest are left out.";
+		if (this.#cuts.has(text)) return;
+		this.#cuts.add(text);
+		this.note(text);
+	}
+
+	/** Counts one more value or figure. runner.py counts them too, but not a server's own. */
+	#hasRoom(): boolean {
+		if (++this.#results <= MOST_RESULTS) return true;
+		this.cut({ kind: "cut" });
+		return false;
 	}
 
 	/** Shows the text that's waiting. */
@@ -180,6 +248,7 @@ export class OutputView {
 	}
 
 	value(event: EventOf<"value">): void {
+		if (!this.#hasRoom()) return;
 		if (event.html !== undefined) this.#add(this.#rich(event.html));
 		else this.#add(make("pre", "text value", "output-text value", event.text));
 		this.#speak(event.text);
@@ -194,6 +263,7 @@ export class OutputView {
 			"allow-same-origin allow-popups allow-popups-to-escape-sandbox",
 		);
 		frame.srcdoc = `<!DOCTYPE html><base target="_blank"><style>${RICH_STYLE}</style><body>${html}`;
+		this.#unloaded++;
 		frame.addEventListener("load", () => {
 			const page = frame.contentDocument;
 			if (!page) return;
@@ -218,6 +288,8 @@ export class OutputView {
 			};
 			new ResizeObserver(resize).observe(page.documentElement);
 			resize();
+			this.#unloaded--;
+			this.#fit();
 		});
 		return frame;
 	}
@@ -228,6 +300,7 @@ export class OutputView {
 		alt: string,
 		colors: ReturnType<typeof colorsOf>,
 	): void {
+		if (!this.#hasRoom()) return;
 		const image = make("img", "figure", "figure");
 		image.src = `data:image/png;base64,${event.data}`;
 		image.width = event.width;
@@ -311,6 +384,9 @@ export class OutputView {
 		if (focus) field.focus();
 
 		const { promise, resolve } = Promise.withResolvers<string | undefined>();
+		form.addEventListener("click", (event) => {
+			if (event.target !== enter) field.focus();
+		});
 		form.addEventListener("submit", (event) => {
 			event.preventDefault();
 			resolve(field.value);
@@ -358,12 +434,14 @@ export class OutputView {
 	}
 
 	/** After a change: shows the panel, follows new text, and lets a keyboard scroll it. */
-	#settle(): void {
+	#settle(printing = true): void {
 		const { element } = this;
 		element.hidden = false;
 		if (this.#pending) return;
 		this.#pending = true;
+		// Measuring makes the browser lay the page out, which adds up for many blocks.
 		const follow =
+			printing &&
 			element.scrollHeight - element.scrollTop - element.clientHeight < 40;
 		requestAnimationFrame(() => {
 			this.#pending = false;

@@ -427,12 +427,12 @@ export class JupyterRuntime implements Runtime {
 				!response || response.status === 401 || response.status === 403;
 			if (!refused)
 				throw new ServerProblem(
-					`${this.#place.host} couldn't start Python. It answered with error ${response.status}.`,
+					`${this.#place.host} couldn't start Python. It answered with error ${response.status}. Press Run to try again. If that doesn't help, the page's author needs to fix it.`,
 				);
 			const token = await host.askToken(this.#place.host, Boolean(this.#token));
 			if (!token)
 				throw new ServerProblem(
-					`${this.#place.host} needs a token to run code.`,
+					`${this.#place.host} needs a token to run code. To enter one, press Run again.`,
 				);
 			this.#token = token;
 		}

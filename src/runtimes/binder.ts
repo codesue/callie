@@ -67,7 +67,7 @@ export async function launch(
 ): Promise<Server> {
 	const host = new URL(hub, document.baseURI).host;
 	const full = `${host} is full right now. Try again in a few minutes.`;
-	const failed = `${host} couldn't start this page's server.`;
+	const failed = `${host} couldn't start this page's server. Press Run to try again. If that doesn't help, the page's author needs to fix it.`;
 	const limit = AbortSignal.any([signal, AbortSignal.timeout(LAUNCH_LIMIT)]);
 
 	let label = `Starting a server on ${host}`;
@@ -113,7 +113,9 @@ export async function launch(
 	} catch (error) {
 		if (error instanceof ServerProblem || signal.aborted) throw error;
 		if (limit.aborted)
-			throw new ServerProblem(`${host} took too long to start a server.`);
+			throw new ServerProblem(
+				`${host} took too long to start a server. Press Run to try again.`,
+			);
 		throw new ServerProblem(
 			`Couldn't reach ${host}. Check your connection, then press Run to try again.`,
 			{ cause: error },

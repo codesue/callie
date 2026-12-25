@@ -1,6 +1,12 @@
 // What a block needs from the thing that runs its Python. Pyodide and Jupyter
 // each implement it, and the block doesn't know which one it has.
 
+/** The most characters a run can print. runner.py has the same number. */
+export const MOST_TEXT = 200_000;
+
+/** The most values and figures a run can show. runner.py has this too. */
+export const MOST_RESULTS = 1000;
+
 /** One run of one block. */
 export interface RunRequest {
 	code: string;
@@ -30,8 +36,8 @@ export type RunEvent =
 	/** The reader's code has started. */
 	| { kind: "running" }
 	| { kind: "text"; stream: "stdout" | "stderr"; text: string }
-	/** The run printed more than Callie shows. */
-	| { kind: "cut"; limit: number }
+	/** The run printed more than Callie shows, or without a limit, had too many results. */
+	| { kind: "cut"; limit?: number }
 	| { kind: "value"; text: string; html?: string }
 	/**
 	 * A PNG in base64, with the size to show it at. A clear one is drawn in the

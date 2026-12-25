@@ -188,6 +188,106 @@ test("survives far more output than it shows", async ({ page }) => {
 	await expect(run).toBeVisible();
 });
 
+test("Stop works at once, however fast the code shows things", async ({
+	page,
+}) => {
+	const forever = [
+		"while True: print('x' * 1000)",
+		"while True: display('x' * 1000)",
+		"while True: display(1)",
+		"import os\nwhile True: os.write(1, b'x' * 100 + b'\\n')",
+	];
+	await open(page, block("1") + forever.map((code) => block(code)).join(""));
+	await parts(page).run.click();
+	await expect(parts(page).output).toHaveText("1");
+	for (const i of forever.keys()) {
+		const { run, stop, output, status } = parts(page, i + 1);
+		await run.click();
+		await expect(output).toContainText(/the rest (?:is|are) left out/);
+		const start = Date.now();
+		await stop.click();
+		await expect(status).toHaveText("Stopped");
+		expect(Date.now() - start).toBeLessThan(1000);
+		// The note is there once, and there's a limit to what's above it.
+		const { length = 0, notes } = await output.evaluate((element) => ({
+			length: element.textContent?.length,
+			notes: element.querySelectorAll(".note").length,
+		}));
+		expect(length).toBeLessThan(201_000);
+		expect(notes).toBe(1);
+	}
+});
+
+test("output and errors that take turns don't freeze the page", async ({
+	page,
+}) => {
+	await open(
+		page,
+		block(
+			"import sys\nfor n in range(40_000):\n    print('a')\n    print('b', file=sys.stderr)",
+		),
+	);
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(run).toBeVisible();
+	const { text, elements } = await output.evaluate((element) => ({
+		text: element.textContent,
+		elements: element.querySelectorAll("*").length,
+	}));
+	// Nothing is lost. Only the colors stop changing.
+	expect(text).toBe("a\nb\n".repeat(40_000));
+	expect(elements).toBeLessThan(3000);
+});
+
+test("shortens an error that's millions of characters long", async ({
+	page,
+}) => {
+	await open(page, block("raise ValueError('x' * 5_000_000)"));
+	const { run, error } = parts(page);
+	await run.click();
+	await expect(error).toContainText("ValueError: xxx");
+	const text = (await error.textContent()) ?? "";
+	expect(text.length).toBeLessThan(51_000);
+	expect(text.endsWith("x...")).toBe(true);
+});
+
+test("the page below doesn't jump while a block runs again", async ({
+	page,
+}) => {
+	await open(
+		page,
+		`${block(
+			"import time\ntime.sleep(1)\nfor n in range(8): print(n)",
+			"",
+			'<pre slot="output">0\n1\n2\n3\n4\n5\n6\n7</pre>',
+		)}<p id="after">After.</p>${block("pass")}`,
+	);
+	const { run, output, status } = parts(page);
+	// Python starts in another block, so this measures the run alone.
+	await parts(page, 1).run.click();
+	await expect(parts(page, 1).status).toContainText("Done");
+	const height = () =>
+		output.evaluate((element) => element.getBoundingClientRect().height);
+	const saved = await height();
+	await run.click();
+	await expect(status).toHaveText("Running");
+	await expect(output).toHaveText("");
+	expect(await height()).toBe(saved);
+	await expect(output).toContainText("7");
+	await expect(run).toBeVisible();
+	const label = 40;
+	expect(Math.abs((await height()) - saved)).toBeLessThan(label);
+
+	// With nothing to show, the space goes away at the end.
+	await run.evaluate((button) => {
+		const { host } = button.getRootNode() as ShadowRoot;
+		(host as HTMLElement & { code: string }).code = "pass";
+	});
+	await run.click();
+	await expect(status).toHaveText("Done, with nothing to show");
+	await expect(output).toBeHidden();
+});
+
 test("supports top-level await and progress bars", async ({ page }) => {
 	await open(
 		page,

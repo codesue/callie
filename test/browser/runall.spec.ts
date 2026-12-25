@@ -24,6 +24,31 @@ test("runs every block in order, and says how far it is", async ({ page }) => {
 	await expect(alone.output).toBeHidden();
 });
 
+test("a page with 200 blocks in a session is ready at once", async ({
+	page,
+}) => {
+	const first = "x = 1";
+	await open(page, block(first, SESSION).repeat(200), {
+		head: "<script>addEventListener('load', () => { window.ready = performance.now() })</script>",
+	});
+	await expect(parts(page).host.locator(".all")).toHaveText(
+		"Run all 200 They share variables (moons)",
+	);
+	const ready = await page.evaluate(
+		() => (window as unknown as { ready: number }).ready,
+	);
+	expect(ready).toBeLessThan(5000);
+	const sharing = page.locator(".session:visible");
+	await expect(sharing.last()).toHaveText(
+		"Shares variables with 199 other blocks (moons)",
+	);
+
+	// One that leaves is one fewer for all the others.
+	await page.evaluate(() => document.querySelector("callie-py")?.remove());
+	await expect(parts(page).host.locator(".all")).toHaveText(/^Run all 199/);
+	await expect(sharing.last()).toContainText("198 other blocks");
+});
+
 test("stops at the first error, and at the reader's word", async ({ page }) => {
 	await open(
 		page,

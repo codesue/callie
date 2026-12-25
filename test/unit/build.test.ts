@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { expect, it } from "vitest";
+import { MOST_RESULTS, MOST_TEXT } from "../../src/runtimes/types.ts";
 
 const dist = new URL("../../dist/", import.meta.url);
 const read = (name: string) => readFile(new URL(name, dist), "utf8");
@@ -11,6 +12,18 @@ it("loads 15 KB gzipped at most before the first Run", async () => {
 	// Nothing else loads with it: no static imports, only import() calls.
 	expect(script).not.toMatch(/\bimport\s*["'{*]/);
 	expect(script).not.toMatch(/\bfrom\s*["']\.\//);
+});
+
+it("stops at the same place in Python as on the page", async () => {
+	const python = await read("../src/python/runner.py");
+	const number = (name: string) =>
+		Number(
+			new RegExp(`^${name} = ([\\d_]+)$`, "m")
+				.exec(python)?.[1]
+				?.replaceAll("_", ""),
+		);
+	expect(number("MAX_OUTPUT")).toBe(MOST_TEXT);
+	expect(number("MAX_RESULTS")).toBe(MOST_RESULTS);
 });
 
 it("only loads files that are in the package", async () => {
