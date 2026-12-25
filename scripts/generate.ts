@@ -2,6 +2,7 @@
 // values and Pyodide's version and file sizes. Run it after updating either one.
 // test/unit/generated.test.ts fails when they drift apart.
 
+import { execFileSync } from "node:child_process";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
@@ -17,7 +18,6 @@ const TOKENS = [
 	"rule",
 	"ink",
 	"ink-muted",
-	"accent-ink",
 	"teal-soft",
 	"teal",
 	"coral",
@@ -90,22 +90,33 @@ export async function unpackedSize(name: string): Promise<number> {
 	return (await stat(new URL(name, folder))).size;
 }
 
+/**
+ * How many bytes a browser downloads for a file. curl asks because it speaks
+ * HTTP/2, as browsers do. Over HTTP/1.1, jsDelivr doesn't compress these.
+ */
+function downloadSize(address: string): number {
+	const options = ["--silent", "--fail", "--output", "/dev/null"];
+	const size = execFileSync("curl", [
+		...options,
+		"--header",
+		"accept-encoding: br",
+		"--write-out",
+		"%{size_download}",
+		address,
+	]);
+	return Number(size);
+}
+
 async function pyodideFile(): Promise<string> {
 	const version = await pyodideVersion();
 	const base = `https://cdn.jsdelivr.net/pyodide/v${version}/full/`;
 	const files: PyodideFile[] = [];
-	for (const name of PYODIDE_NAMES) {
-		const response = await fetch(base + name, {
-			method: "HEAD",
-			headers: { "accept-encoding": "br" },
-		});
-		if (!response.ok) throw new Error(`${base}${name}: ${response.status}`);
+	for (const name of PYODIDE_NAMES)
 		files.push({
 			name,
 			size: await unpackedSize(name),
-			download: Number(response.headers.get("content-length")),
+			download: downloadSize(base + name),
 		});
-	}
 	const list = JSON.stringify(files, null, "\t");
 	return `${note}\n/** The Pyodide release Callie was built and tested with. */\nexport const PYODIDE_VERSION = "${version}";\n\nexport const PYODIDE_URL = "${base}";\n\n/** What the first Run downloads: bytes once unpacked, and bytes from jsDelivr. */\nexport const PYODIDE_FILES: { name: string; size: number; download: number }[] = ${list};\n`;
 }
