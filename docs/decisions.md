@@ -20,6 +20,7 @@ Suzen was away for these.
 - **Reset puts back the code and saved output, and leaves a session's variables alone.** Clearing them would surprise the other blocks that share them. The other way is a second button to clear variables.
 - **No autorun.** Python is a 6 MB download, so it waits for a reader. A page can call `run()` itself.
 - **Stopping restarts Python on most pages.** Interrupting it without a restart needs cross-origin isolation, which GitHub Pages and most static hosts can't turn on. Callie uses the interrupt when it can, and gives it 1.5 seconds.
+- **Stop mentions lost variables only when a session had some.** A block without a session never keeps any, so the message made readers wonder what was gone.
 - **Callie wraps the number that interrupts Python.** Pyodide reads it and then writes 0 back, so a signal in between was erased. In a test, 72 of 1,926 were lost, and with the wrapper none of 18,419 were. A longer wait didn't help, because the signal was already gone.
 - **Python always has an interrupt buffer to check, even when nothing can write to it.** Without one, WebKit kept running loops after Stop, each using a processor, until Python took over 20 seconds to start again. With one, Python calls JavaScript often enough for the worker to end. A loop of 3 million steps takes about 250 ms either way in Chromium. The alternative was to tell Safari readers to reload the page.
 - **Output stops at 200,000 characters.** More would slow the page down, and the block says what's left out. The number is in `src/python/runner.py`.

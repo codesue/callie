@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { block, expect, open, parts, test, type } from "./helpers.ts";
 
 test("runs, runs again, takes an edit, and resets", async ({ page }) => {
@@ -145,6 +146,7 @@ test("ends code that ignores the interrupt", async ({ page }) => {
 		page,
 		block(
 			"while True:\n    try:\n        while True: pass\n    except KeyboardInterrupt:\n        pass",
+			'session="s"',
 		),
 		{
 			headers: {
@@ -434,6 +436,45 @@ test("says when a part of Python doesn't work in the browser", async ({
 	const hint = "tkinter is part of Python, but it doesn't work in the browser.";
 	await expect(parts(page).output).toContainText(hint);
 	await expect(parts(page).spoken).toContainText(hint);
+});
+
+test("mentions variables after Stop only when some are gone", async ({
+	page,
+}) => {
+	await open(page, block("print('go')\nwhile True: pass"));
+	const { run, stop, status, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText("go");
+	await page.waitForTimeout(450);
+	await stop.click();
+	await expect(status).toHaveText("Stopped");
+});
+
+test("the README's whole page works, and fits a phone", async ({
+	browser,
+	browserName,
+}) => {
+	const readme = await readFile(
+		new URL("../../README.md", import.meta.url),
+		"utf8",
+	);
+	const html = /```html\n(<!DOCTYPE html>[\s\S]*?)```/.exec(readme)?.[1] ?? "";
+	expect(html).toContain('src="callie/callie.js"');
+	const context = await browser.newContext({
+		viewport: { width: 360, height: 740 },
+		hasTouch: true,
+		isMobile: browserName !== "firefox",
+	});
+	const page = await context.newPage();
+	const kept = await page.request.post("http://localhost:4173/pages/", {
+		data: { html: html.replace("callie/", "/dist/"), headers: {} },
+	});
+	await page.goto(`http://localhost:4173${await kept.text()}`);
+	const { run, output } = parts(page);
+	await run.tap();
+	await expect(output).toHaveText("Callisto goes around 22 times a year");
+	expect(await page.evaluate(() => innerWidth)).toBe(360);
+	await context.close();
 });
 
 // WebKit used to keep running loops that were stopped, until there was too little

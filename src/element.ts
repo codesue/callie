@@ -541,7 +541,7 @@ export class CalliePy extends Base {
 		} else if (result === "failed") this.#say(null);
 		else {
 			const message =
-				result === "restarted"
+				result === "restarted" && variablesLost
 					? "Stopped. Python restarted, so variables from earlier runs are gone."
 					: "Stopped";
 			this.#say(message);
@@ -549,12 +549,16 @@ export class CalliePy extends Base {
 		}
 	}
 
-	/** Tells a block that its session's variables are gone, unless it's the one being stopped. */
-	static lostState(block: CalliePy): void {
-		const ran = block.#ran;
+	/**
+	 * Tells a block that its session's variables are gone, unless it's the one
+	 * being stopped. Returns whether it had any.
+	 */
+	static lostState(block: CalliePy): boolean {
+		const lost = block.#ran && block.#session !== undefined;
 		block.#ran = false;
-		if (ran && block.#session && !block.#controller)
+		if (lost && !block.#controller)
 			block.#say("Python restarted, so this block's variables are gone");
+		return lost;
 	}
 
 	static runsIn(block: CalliePy, place: Place): boolean {
@@ -845,8 +849,13 @@ export class CalliePy extends Base {
 	}
 }
 
-/** Python restarted, so every block that ran in that place lost its variables. */
+/** Whether any session had variables when Python last restarted. */
+let variablesLost = false;
+
+/** Python restarted, so every session that ran in that place lost its variables. */
 function stateLost(place: Place): void {
-	for (const block of blocks)
-		if (CalliePy.runsIn(block, place)) CalliePy.lostState(block);
+	variablesLost =
+		[...blocks].filter(
+			(block) => CalliePy.runsIn(block, place) && CalliePy.lostState(block),
+		).length > 0;
 }
