@@ -24,7 +24,7 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 - `src/runtimes/types.ts` is the interface between a block and whatever runs its Python. `pyodide.ts` and `jupyter.ts` implement it.
 - `src/python/runner.py` runs a reader's code in both. It's plain Python with no dependencies.
 - `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.
-- `site/index.md` is the project page, which Bartleby builds. Tests run its blocks and compare them with their saved output.
+- `site/index.md` is the project page, which Bartleby builds. `scripts/widgets/demo.html` is the demo on it, `site/demo.js` runs that, and `site/looks/` holds the looks it offers. Tests run the page's blocks, compare them with their saved output, and check that what the demo gives you to copy works.
 - `binder/` is the Binder environment for this repo's examples.
 - `src/*.generated.ts` files come from `scripts/generate.ts`. Don't edit them.
 
@@ -36,4 +36,4 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 - Tab always moves to the next control, even in the editor.
 - Test behavior in a real browser. Don't skip or loosen a test to make it pass.
 - Commit subjects follow Conventional Commits, on one line, with no body.
-- Docs use US English, sentence-case headings, plain words, and no emoji.
+- Follow Bartleby's [voice guide](https://github.com/codesue/bartleby/blob/main/docs/voice.md). Say what it does, then be exact. Keep sentences under 25 words, and allow one wry line per page at most.

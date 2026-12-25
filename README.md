@@ -2,13 +2,15 @@
 
 Runnable Python code blocks for any web page.
 
-Callie is a web component that makes the Python code blocks on a page runnable. Someone reading a post presses Run, edits the code, and runs it again without leaving the page. I made it to replace io-repl, my first try at the same idea.
+Callie runs the Python on a web page. Readers press Run, change the code, and run it again without leaving the page. I made it to replace io-repl, my first try at the same idea.
 
-![A block with a loop over Jupiter's moons, and a Run button that fills the line between the code and its saved output](docs/images/block.png)
+You can try a demo on the [project page](https://codesue.github.io/callie/).
 
-- The code and its saved output are ordinary HTML, so a post still reads well without JavaScript, or if Python never loads.
-- Callie's own script is 10 KB gzipped. Python is a 6 MB download that starts only when someone presses Run.
-- Python runs in the reader's browser by default. A block can also use a Jupyter or Binder server, and says so before any code leaves the browser.
+![A loop over Jupiter's moons, with Copy in its corner, a teal line that says Run under it, and its saved output](docs/images/block.png)
+
+- The code runs in the reader's browser, so there's no server to set up. If you'd rather use one, a block can run on Jupyter or Binder, and it asks before any code leaves the browser.
+- Callie's script is 10 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
+- Blocks are ordinary HTML first, so a post still reads well without JavaScript.
 
 ## Install
 
@@ -19,20 +21,16 @@ npm ci
 npm run build
 ```
 
-Copy the `dist/` folder to your site, as `callie/` for example, and load the script from there. Keep the files together, because `callie.js` loads the others when it needs them:
+Copy the `dist/` folder to your site as `callie/`, and load the script. Keep the files together, because `callie.js` loads the others when it needs them:
 
 ```html
 <script type="module" src="/callie/callie.js"></script>
 ```
 
-Once a version is out, you can load it from a CDN instead, or add it to a project with a bundler:
+Once a version is out, you can load it from a CDN instead, or install it with `npm install @codesue/callie` and import it:
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
-```
-
-```sh
-npm install @codesue/callie
 ```
 
 ```js
@@ -43,39 +41,57 @@ Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, 
 
 ## Usage
 
-Wrap a code block in `<callie-py>`:
+Put your code in a tag, and list the packages it needs:
 
 ```html
 <callie-py packages="numpy">
-  <pre><code>import numpy as np
+  import numpy as np
 
-moons = np.array([1.769, 3.551, 7.155, 16.689])
-moons / moons[0]</code></pre>
+  moons = np.array([1.769, 3.551, 7.155, 16.689])
+  moons / moons[0]
 </callie-py>
 ```
 
-Run shows what the code prints, the value of its last line, figures from Matplotlib, and errors, with tracebacks cut down to the reader's own code. Shift+Enter runs it too. Reset brings back your code, and Stop works even on an infinite loop.
+Indent the code to match your HTML. Callie takes that indentation back out. HTML reads a `<` right before a letter as a tag, so write that one as `&lt;`.
 
-In Markdown, leave a blank line inside the tags and use a fenced code block.
+A block shows what the code prints, the value of its last line, Matplotlib figures, and errors. Shift+Enter runs it too, and Stop works even on an infinite loop.
+
+### In Markdown
+
+Use a fenced code block, with a blank line above and below it:
+
+````markdown
+<callie-py>
+
+```python
+365 / 16.689
+```
+
+</callie-py>
+````
+
+Markdown turns that into `<pre><code>`, which keeps its line breaks before Callie loads, or without JavaScript. In HTML, you can write those tags yourself to get the same thing.
 
 ### Save the output
 
-Put the output you expect in the page, and readers see it before they run anything. Text goes in a `<pre>`, and a figure in an `<img>`. Callie uses the image's `alt` text for the figure that the code draws:
+Add the output you expect, and readers see it before they run anything. Text goes in a `<pre>`:
 
 ```html
 <callie-py>
-  <pre><code>print("hello")</code></pre>
+  print("hello")
   <pre slot="output"><samp>hello</samp></pre>
 </callie-py>
 ```
 
+A figure goes in an `<img slot="output">`. Its `alt` text also describes the figure that the code draws.
+
 ### Share variables
 
-Each block has its own variables, and starts fresh every time it runs. To let blocks share, give them the same `session`. The page says which blocks share.
+Each block starts fresh every time it runs. To share variables between blocks, give them the same `session`:
 
 ```html
-<callie-py session="moons"><pre><code>days = 16.689</code></pre></callie-py>
-<callie-py session="moons"><pre><code>365 / days</code></pre></callie-py>
+<callie-py session="moons">days = 16.689</callie-py>
+<callie-py session="moons">365 / days</callie-py>
 ```
 
 ### Attributes
@@ -94,19 +110,19 @@ Each block has its own variables, and starts fresh every time it runs. To let bl
 
 ### From JavaScript
 
-A block has `run()`, `stop()`, `reset()`, and `copy()` methods, a `code` property, and a `state` property, which is `idle`, `loading`, `queued`, or `running`. It sends a `callie-state` event when its state changes.
+A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` property holds the code, and `state` is `idle`, `loading`, `queued`, or `running`. A `callie-state` event says when the state changes.
 
 ### Guides
 
-- [Theming](docs/theming.md): change values, restyle parts, or start from nothing
-- [Runtimes](docs/runtimes.md): packages, PyTorch, Jupyter, Binder, and security policies
-- [Moving from io-repl](docs/moving-from-io-repl.md)
-- [Decisions](docs/decisions.md): why it works the way it does, and what else was possible
+- [Theming](docs/theming.md), to change how a block looks.
+- [Runtimes](docs/runtimes.md), for packages, PyTorch, Jupyter, Binder, and security policies.
+- [Moving from io-repl](docs/moving-from-io-repl.md), if you used Callie's predecessor.
+- [Decisions](docs/decisions.md), for why it works the way it does.
 
 ## Limits
 
-- Code in the browser can't open sockets, start threads or subprocesses, or use a package that has no WebAssembly build. The block says so when that's the reason a package won't install.
-- Without two extra headers, stopping code also ends every block's variables. The [runtimes guide](docs/runtimes.md#stopping-code) explains why.
+- Code in the browser can't open sockets, start threads or subprocesses, or use a package that has no WebAssembly build. When a package won't install for that reason, the block says so.
+- On most sites, Stop restarts Python, so every block loses its variables. The [runtimes guide](docs/runtimes.md#stopping-code) says how to keep them.
 - PyTorch in the browser is an experiment with an unofficial build. For anything serious, use a server.
 - `input()` doesn't work. `asyncio.run()` works outside of functions, but not inside them, where the block says to use `await`.
 

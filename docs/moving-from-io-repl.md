@@ -4,19 +4,19 @@ Callie does what `<io-repl>` did, with a new tag and a different way to write th
 
 ## Change the tag
 
-Load `callie.js` instead of `io-repl.js`, and put the code in a `<pre><code>`:
+Load `callie.js` instead of `io-repl.js`, and rename the tag:
 
 ```html
 <!-- Before -->
 <io-repl>print('Hello, world!')</io-repl>
 
 <!-- After -->
-<callie-py><pre><code>print('Hello, world!')</code></pre></callie-py>
+<callie-py>print('Hello, world!')</callie-py>
 ```
 
-The `<pre>` makes the code readable before Callie loads. Plain text inside the tag still works, but it runs together on one line until then. As before, Callie takes out indentation that every line shares.
+As before, you can indent the code to match your HTML.
 
-Delete the `io-repl:not(:defined)` rule that hid the element while it loaded. There's nothing to hide now.
+If you have an `io-repl:not(:defined)` rule that hides the element while it loads, delete it. To keep the code readable until Callie loads, put it in a `<pre><code>`.
 
 ## Change the attributes
 

@@ -133,13 +133,13 @@ A server like this runs any code it's sent. Put it behind a login, and don't run
 
 Put a tag or a commit in place of `REF`, so the environment doesn't change under your page. Without one, it's the default branch. For a GitLab repo, start with `gl/` and write the slash in its name as `%2F`. For another BinderHub, add `binder-url`.
 
-The first start after a change builds the environment, which can take several minutes. After that, starts are much faster. In our one live test, `binder-examples/requirements` on mybinder.org took 24 seconds from Run to output. Servers have at least 1 GB of memory and at most 2 GB, and stop after about 10 minutes without use.
+The first start after a change builds the environment, which takes minutes. After that, starts are faster: `binder-examples/requirements` on mybinder.org, which was already built, took 24 seconds from Run to output. Servers have at least 1 GB of memory and at most 2 GB, and stop after about 10 minutes without use.
 
 ### This repo's Binder environment
 
 [`binder/`](../binder/) has regular CPU PyTorch 2.16.0, NumPy, and Matplotlib on Python 3.13. In our tests, a small training run and a figure peaked at 381 MB of memory.
 
-Binder can only build public repos, so this hasn't run on Binder yet. The same package versions have been tested on a local Jupyter server. Once the repo is public, test it like this:
+On mybinder.org, the first run took 4 minutes, and 3 of them were the build. Running the block again took about a second. To try it:
 
 1. Start the development server:
 
@@ -148,9 +148,8 @@ Binder can only build public repos, so this hasn't run on Binder yet. The same p
    ```
 
 2. Open <http://localhost:4173/binder.html>.
-3. Press Run, then agree. The first build can take 10 minutes or more. If it passes 15, Callie gives up waiting, but Binder keeps building, so press Run again.
+3. Press Run, then agree. After 15 minutes, Callie gives up waiting, but Binder keeps building, so press Run again.
 4. Check that the output says `2.16.0+cpu` and shows a loss near zero.
-5. Press Run again, which should take under a second.
 
 ## Add another runtime
 

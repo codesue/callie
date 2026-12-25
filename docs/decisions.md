@@ -30,14 +30,20 @@ Suzen was away for these.
 - **Rich output has the block's font, but not a web font.** A frame can't use the page's web fonts, so it takes the next font in the list.
 - **The whole line between the code and its output is Run.** Suzen picked it from sketches of four places for the buttons, after turning down a round one. It's easy to tap, and it fills with color as Python downloads. `bare` keeps a plain row.
 - **The word Run is darker than the accent, and messages on the line are in full ink.** On its tint, plain teal has a contrast of 4.1 to 1, and small text needs 4.5. The other way is a paler tint, which is hard to see.
+- **Copy is in the top corner, and Reset is on the Run line.** They used to sit side by side, and it was too easy to press the wrong one. A corner is where most code blocks have Copy. In a narrow block, the code starts below it.
+- **Reset shows up after the first run or edit.** Until then there's nothing to put back, so the line is all Run. The other way is to always show it, as p5.js's reference does.
+- **Copy answers in the button.** It says "Copied" for 2 seconds. The message used to be on the Run line, which is now on the other side of the code.
 - **"Running" shows after 0.3 seconds.** On a phone a message has its own line, so quicker runs made the output jump.
 - **Shift+Enter isn't written beside Run.** Suzen found it distracting. The shortcut works, screen readers announce it, and the README names it.
+- **The guides put code straight in the tag, with no `<pre><code>`.** Suzen didn't love writing those by hand. They still work, and Markdown writes them for you. The cost is that plain code runs together on one line until Callie loads, and the README says how to avoid that.
+- **Code can start right after its tag, with the rest indented to match the HTML.** Callie removes that indentation when Python would reject it. `def f():` with one indented line under it could mean either thing, so it stays as it is.
 - **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
 
 ### How it's built
 
 - **The worker is inside `callie-pyodide.js` and starts from a `blob:` address.** Browsers don't start workers from another origin, so a separate file would break loading from a CDN. The cost is that a content security policy needs `worker-src blob:`.
 - **A plain text field comes first, and CodeMirror loads when someone starts editing.** It's 124 KB gzipped, so readers who only press Run never download it. On touch screens the plain field stays, because it works better with phone keyboards.
+- **Setting `--callie-accent` changes the tint of the Run line too.** It used to take two properties. `--callie-accent-soft` still sets the tint by itself.
 - **Highlighting before that is a small tokenizer in `src/highlight.ts`.** It knows comments, strings, numbers, keywords, and names after `def` and `class`, and not much else. A real parser would use up the 15 KB.
 - **Settings for the whole page are `<meta name="callie-...">` tags.** A script that sets them would have to run before Callie, and `<meta>` doesn't.
 - **Callie speaks Jupyter's protocol itself.** The official client is much bigger than all of Callie. The cost is that we have to follow protocol changes.
@@ -49,7 +55,13 @@ Suzen was away for these.
 - **Both routes work, so both ship.** The browser one is an experiment, and the server one is for regular PyTorch.
 - **The browser route uses the `mmtftr/pyodide-pytorch` build.** It's one person's work, so its checksum is pinned. `torchnative` from PyPI imports but can't compute `mse_loss`. `seo-rii/pyodide-libs` points to the same `mmtftr` build.
 - **Callie doesn't have a `torch` shortcut.** Authors list the wheel's address, which makes the version and the host plain to see. The other way is to know the word `torch` and host the wheel for everyone, which is a lot to promise for an unofficial build.
-- **The project page hosts the wheel,** which adds 27 MB to the site. To leave it out, delete the PyTorch section from `site/index.md` and the last lines of `scripts/site.ts`.
+- **The project page hosts the wheel,** which adds 27 MB to the site. A reader downloads it only by running that example. To leave it out, delete the PyTorch example from `scripts/widgets/demo.html` and `site/demo.js`, and the last lines of `scripts/site.ts`.
+
+### The project page
+
+- **One demo replaced five sections.** The page had eight blocks in a row, and Suzen found it too much. Figures, looks, and PyTorch are choices in the demo now. Shared variables are only in the README.
+- **The demo shows the HTML for what you pick, and a test pastes it into an empty page.** It has to look and run the same there.
+- **The demo's HTML is in `scripts/widgets/`, as on Bartleby's page.** Bartleby 0.3.0 ends a wide figure at its first blank line, and Python has blank lines.
 
 ### Working on the project
 
