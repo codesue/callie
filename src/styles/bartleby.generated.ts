@@ -6,7 +6,6 @@ export const BARTLEBY: Record<string, string> = {
 	"rule": "light-dark(#e8e6e1, #423e39)",
 	"ink": "light-dark(#1f1e1c, #eeeae3)",
 	"ink-muted": "light-dark(#66625c, #a8a196)",
-	"accent-ink": "#1f1e1c",
 	"teal-soft": "#5fb8a8",
 	"teal": "light-dark(#1f7a6c, #86d1c3)",
 	"coral": "light-dark(#b9472a, #f4a28a)",

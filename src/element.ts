@@ -17,9 +17,13 @@ const NARROW = 480;
 /** In milliseconds. Quicker runs would only flash the message. */
 const RUNNING_AFTER = 300;
 
+/** In milliseconds. How long Copy says "Copied". */
+const COPIED_FOR = 2000;
+
 const TEMPLATE = `
 <div class="block" part="block" role="group">
 <p class="about" part="about" hidden></p>
+<button class="copy" part="button copy" type="button">Copy</button>
 <div class="code" part="code">
 <pre class="source under" part="source" aria-hidden="true"></pre>
 <textarea class="input" part="input" aria-label="Python code" aria-describedby="hint" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" rows="1"></textarea>
@@ -27,8 +31,7 @@ const TEMPLATE = `
 <div class="toolbar" part="toolbar">
 <button class="run" part="button run" type="button" aria-keyshortcuts="Shift+Enter">Run</button>
 <span class="status" part="status"></span>
-<button class="reset" part="button reset" type="button">Reset</button>
-<button class="copy" part="button copy" type="button">Copy</button>
+<button class="reset" part="button reset" type="button" hidden>Reset</button>
 <progress class="progress" part="progress" aria-label="Download" hidden></progress>
 </div>
 <div class="ask" part="ask" role="group" hidden></div>
@@ -85,10 +88,12 @@ export class CalliePy extends Base {
 
 	#block!: HTMLElement;
 	#about!: HTMLElement;
+	#copy!: HTMLButtonElement;
 	#code!: HTMLElement;
 	#source!: HTMLElement;
 	#input!: HTMLTextAreaElement;
 	#run!: HTMLButtonElement;
+	#reset!: HTMLButtonElement;
 	#status!: HTMLElement;
 	#progress!: HTMLProgressElement;
 	#ask!: HTMLElement;
@@ -134,12 +139,17 @@ export class CalliePy extends Base {
 	}
 
 	set code(text: string) {
-		if (!this.#ready) this.textContent = text;
-		else if (this.#editor) this.#editor.value = text;
+		if (!this.#ready) {
+			// This is the code that Reset goes back to.
+			this.textContent = text;
+			return;
+		}
+		if (this.#editor) this.#editor.value = text;
 		else {
 			this.#input.value = text;
-			renderCode(this.#source, text);
+			this.#paint();
 		}
+		this.#setChanged(true);
 	}
 
 	get state(): CallieState {
@@ -149,6 +159,7 @@ export class CalliePy extends Base {
 	/** Runs the code. Resolves when it finishes, stops, or can't start. */
 	run(): Promise<void> {
 		if (!this.#ready || this.#controller) return this.#finished;
+		this.#setChanged(true);
 		this.#controller = new AbortController();
 		this.#finished = this.#runNow(this.#controller.signal);
 		return this.#finished;
@@ -166,6 +177,7 @@ export class CalliePy extends Base {
 		this.code = this.#original;
 		this.#showSaved();
 		this.#say(null);
+		this.#setChanged(false);
 		this.#speak("Reset to the original code.");
 	}
 
@@ -173,21 +185,25 @@ export class CalliePy extends Base {
 	async copy(): Promise<void> {
 		try {
 			await navigator.clipboard.writeText(this.code);
-			this.#say("Copied");
-			this.#speak("Copied.");
 		} catch {
 			this.#selectAll();
-			if (document.execCommand("copy")) {
-				this.#say("Copied");
-				this.#speak("Copied.");
+			if (!document.execCommand("copy")) {
+				this.#say("Press Ctrl+C or Command+C to copy");
+				this.#speak(
+					"The code is selected. Press Control C or Command C to copy.",
+				);
 				return;
 			}
-			this.#say("Press Ctrl+C or Command+C to copy");
-			this.#speak(
-				"The code is selected. Press Control C or Command C to copy.",
-			);
 		}
+		this.#copy.textContent = "Copied";
+		this.#speak("Copied.");
+		clearTimeout(this.#copied);
+		this.#copied = setTimeout(() => {
+			this.#copy.textContent = "Copy";
+		}, COPIED_FOR);
 	}
+
+	#copied: ReturnType<typeof setTimeout> | undefined;
 
 	// ---------- Setting up ----------
 
@@ -199,10 +215,12 @@ export class CalliePy extends Base {
 			root.querySelector(selector) as Kind;
 		this.#block = find(".block");
 		this.#about = find(".about");
+		this.#copy = find(".copy");
 		this.#code = find(".code");
 		this.#source = find(".source");
 		this.#input = find(".input");
 		this.#run = find(".run");
+		this.#reset = find(".reset");
 		this.#status = find(".status");
 		this.#progress = find(".progress");
 		this.#ask = find(".ask");
@@ -213,7 +231,7 @@ export class CalliePy extends Base {
 		widths?.observe(this.#block);
 		this.#original = dedent(this.#readCode());
 		this.#input.value = this.#original;
-		renderCode(this.#source, this.#original);
+		this.#paint();
 		this.#showSaved();
 		this.#say(null);
 
@@ -223,10 +241,11 @@ export class CalliePy extends Base {
 			if (this.#controller) this.stop();
 			else this.run();
 		});
-		find(".reset").addEventListener("click", () => this.reset());
-		find(".copy").addEventListener("click", () => this.copy());
+		this.#reset.addEventListener("click", () => this.reset());
+		this.#copy.addEventListener("click", () => this.copy());
 		this.#input.addEventListener("input", () => {
-			renderCode(this.#source, this.#input.value);
+			this.#paint();
+			this.#setChanged(true);
 			this.#loadEditor();
 		});
 		this.#input.addEventListener("compositionstart", () => {
@@ -652,6 +671,21 @@ export class CalliePy extends Base {
 
 	// ---------- Editing ----------
 
+	/** Colors the code behind the field, and leaves room for Copy after its first line. */
+	#paint(): void {
+		const { value } = this.#input;
+		renderCode(this.#source, value);
+		const [first = ""] = value.split("\n", 1);
+		this.#source.style.setProperty("--_first", `${first.length}ch`);
+	}
+
+	/** Shows Reset once there's something to put back. */
+	#setChanged(changed: boolean): void {
+		if (!changed && this.shadowRoot?.activeElement === this.#reset)
+			this.#run.focus();
+		this.#reset.hidden = !changed;
+	}
+
 	#onKey(event: KeyboardEvent): void {
 		if (event.key !== "Enter" || event.isComposing) return;
 		if (event.shiftKey) {
@@ -706,6 +740,7 @@ export class CalliePy extends Base {
 			original: this.#original,
 			code: input.value,
 			selection: [input.selectionStart, input.selectionEnd],
+			onEdit: () => this.#setChanged(true),
 		});
 		this.#editor.setReadOnly(input.readOnly);
 		this.#code.classList.add("editing");

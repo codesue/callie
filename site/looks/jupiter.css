@@ -1,0 +1,10 @@
+callie-py {
+	--callie-surface: light-dark(#fcf5ea, #2c2420);
+	--callie-rule: light-dark(#ead9c1, #4b3b31);
+	--callie-accent: light-dark(#a3482a, #f0b08a);
+	--callie-run-ink: #3b1d10;
+	--callie-run-background:
+		radial-gradient(1.4rem 0.45rem at 92% 68%, #a8432b 96%, #0000),
+		linear-gradient(#e9cda6, #f7e8cf, #dba678, #f4dfbd, #cf8b65, #ecd2ac);
+	--callie-radius: 1rem;
+}

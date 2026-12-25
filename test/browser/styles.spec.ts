@@ -11,8 +11,12 @@ const bartleby = await read(
 	"node_modules/@codesue/bartleby/assets/bartleby.css",
 );
 const follow = await read("dist/bartleby.css");
-const docsLook = await read("site/looks/docs.css");
-const bareLook = await read("site/looks/bare.css");
+/** A look from the project page, for only the blocks that match a selector. */
+const look = async (name: string, selector: string) =>
+	(await read(`site/looks/${name}.css`)).replaceAll("callie-py", selector);
+const docsLook = await look("docs", "callie-py.docs");
+const jupiterLook = await look("jupiter", "callie-py.jupiter");
+const bareLook = await look("bare", "callie-py[bare]");
 
 const css = (...sheets: string[]) => `<style>${sheets.join("\n")}</style>`;
 
@@ -66,11 +70,14 @@ test("works with only a keyboard, and never traps Tab", async ({ page }) => {
 		page,
 		`<p><a href="#">Before</a></p>${block("n = 2\nn * 21")}<p><a href="#">After</a></p>`,
 	);
-	const { code, run, reset, copy, output, host } = parts(page);
+	const { code, run, copy, output, host } = parts(page);
 	const press = (key: string) => page.keyboard.press(key);
 
 	await press("Tab");
 	await expect(page.getByRole("link", { name: "Before" })).toBeFocused();
+	await press("Tab");
+	await expect(copy).toBeFocused();
+	expect(await computed(page, ".copy", "outline-style")).toBe("solid");
 	await press("Tab");
 	await expect(code).toBeFocused();
 	expect(await computed(page, ".block", "outline-style")).toBe("solid");
@@ -78,12 +85,9 @@ test("works with only a keyboard, and never traps Tab", async ({ page }) => {
 	await expect(run).toBeFocused();
 	expect(await computed(page, ".run", "outline-style")).toBe("solid");
 	await press("Tab");
-	await expect(reset).toBeFocused();
-	await press("Tab");
-	await expect(copy).toBeFocused();
-	await press("Tab");
 	await expect(page.getByRole("link", { name: "After" })).toBeFocused();
-	for (let i = 0; i < 4; i++) await press("Shift+Tab");
+	await press("Shift+Tab");
+	await press("Shift+Tab");
 	await expect(code).toBeFocused();
 
 	// Typing brings the fuller editor, which Tab leaves just the same.
@@ -100,6 +104,8 @@ test("works with only a keyboard, and never traps Tab", async ({ page }) => {
 	await expect(output).toHaveText("42");
 	await press("Shift+Tab");
 	await expect(host.locator(".cm-content")).toBeFocused();
+	await press("Shift+Tab");
+	await expect(copy).toBeFocused();
 	await press("Shift+Tab");
 	await expect(page.getByRole("link", { name: "Before" })).toBeFocused();
 });
@@ -159,7 +165,7 @@ for (const scheme of ["light", "dark"] as const) {
 			) + block("print('x' * 500)"),
 			{ head: css(bartleby, follow) },
 		);
-		const { run, stop, reset, copy, status } = parts(page);
+		const { run, stop, reset, status } = parts(page);
 		const fits = () =>
 			page.evaluate(
 				() => document.documentElement.scrollWidth <= window.innerWidth,
@@ -167,14 +173,13 @@ for (const scheme of ["light", "dark"] as const) {
 		const rowOf = async (part: typeof run) =>
 			Math.round((await part.boundingBox())?.y ?? -1);
 		expect(await fits()).toBe(true);
-		expect(await rowOf(reset)).toBe(await rowOf(run));
-		expect(await rowOf(copy)).toBe(await rowOf(run));
 		await run.click();
 		await expect(status).toHaveText("Running");
 		expect(await fits()).toBe(true);
 		await page.waitForTimeout(450);
 		await stop.click();
 		await expect(status).toHaveText(/^Stopped/);
+		expect(await rowOf(reset)).toBe(await rowOf(run));
 		await parts(page, 1).run.click();
 		await expect(parts(page, 1).output).toContainText("xxx");
 		expect(await fits()).toBe(true);
@@ -183,33 +188,56 @@ for (const scheme of ["light", "dark"] as const) {
 
 type Color = [red: number, green: number, blue: number];
 
-/** The colors that cover a tenth or more of an element, as a reader sees them, most first. */
-async function painted(part: Locator): Promise<Color[]> {
-	const picture = (await part.screenshot({ animations: "disabled" })).toString(
-		"base64",
+/** What to look at: how much of an element a color has to cover, and how far across to go. */
+interface Area {
+	share: number;
+	across: number;
+}
+const ALL: Area = { share: 0.1, across: 1 };
+/** Jupiter's bands blend, so each color is a thin line. Its red spot is past where text goes. */
+const BANDS: Area = { share: 0.01, across: 0.8 };
+
+/** The colors behind an element's text, as a reader sees them, most first. */
+async function painted(part: Locator, area = ALL): Promise<Color[]> {
+	const shot = await part.screenshot({
+		animations: "disabled",
+		// Only what's behind the text counts, so the text steps aside.
+		style: ".toolbar * { color: transparent !important; }",
+	});
+	const picture = shot.toString("base64");
+	return part.evaluate(
+		async (_, { source, share, across }) => {
+			const image = new Image();
+			image.src = `data:image/png;base64,${source}`;
+			await image.decode();
+			// The middle, where text goes, without any border above or below it.
+			const height = Math.round(image.height * 0.7);
+			const width = Math.round(image.width * across);
+			const canvas = new OffscreenCanvas(width, height).getContext("2d");
+			canvas?.drawImage(image, 0, -image.height * 0.15);
+			const { data } = canvas?.getImageData(0, 0, width, height) ?? {
+				data: [],
+			};
+			const seen = new Map<string, number>();
+			for (let i = 0; i < data.length; i += 4) {
+				const color = [data[i], data[i + 1], data[i + 2]].join();
+				seen.set(color, (seen.get(color) ?? 0) + 1);
+			}
+			return [...seen]
+				.filter(([, count]) => count > width * height * share)
+				.sort(([, a], [, b]) => b - a)
+				.map(([color]) => color.split(",").map(Number) as Color);
+		},
+		{ source: picture, ...area },
 	);
-	return part.evaluate(async (_, source) => {
-		const image = new Image();
-		image.src = `data:image/png;base64,${source}`;
-		await image.decode();
-		const { width, height } = image;
-		const canvas = new OffscreenCanvas(width, height).getContext("2d");
-		canvas?.drawImage(image, 0, 0);
-		const { data } = canvas?.getImageData(0, 0, width, height) ?? { data: [] };
-		const seen = new Map<string, number>();
-		for (let i = 0; i < data.length; i += 4) {
-			const color = [data[i], data[i + 1], data[i + 2]].join();
-			seen.set(color, (seen.get(color) ?? 0) + 1);
-		}
-		return [...seen]
-			.filter(([, count]) => count > (width * height) / 10)
-			.sort(([, a], [, b]) => b - a)
-			.map(([color]) => color.split(",").map(Number) as Color);
-	}, picture);
 }
 
 /** How much an element's text stands out from everything behind it, from 1 to 21. */
-async function contrast(part: Locator, behind = part): Promise<number> {
+async function contrast(
+	part: Locator,
+	behind = part,
+	area = ALL,
+): Promise<number> {
 	const text = await part.evaluate((element) => {
 		const canvas = new OffscreenCanvas(1, 1).getContext("2d");
 		if (!canvas) throw new Error("This browser has no canvas.");
@@ -226,7 +254,7 @@ async function contrast(part: Locator, behind = part): Promise<number> {
 		});
 		return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
 	};
-	const ratios = (await painted(behind)).map((color) => {
+	const ratios = (await painted(behind, area)).map((color) => {
 		const [a, b] = [light(text), light(color)];
 		return Math.max(a, b) / Math.min(a, b);
 	});
@@ -251,14 +279,20 @@ test("Run, Stop, and messages are readable in every look", async ({ page }) => {
 	const loop = "while True:\n    pass";
 	for (const colorScheme of ["light", "dark"] as const) {
 		await page.emulateMedia({ colorScheme });
-		await open(page, block(loop) + block(loop, 'class="docs"'), {
-			head: css(bartleby, follow, docsLook),
-		});
-		for (const index of [0, 1]) {
+		const looks = ['class="docs"', 'class="jupiter"'];
+		await open(
+			page,
+			[block(loop), ...looks.map((l) => block(loop, l))].join(),
+			{
+				head: css(bartleby, follow, docsLook, jupiterLook),
+			},
+		);
+		for (const index of [0, 1, 2]) {
 			const { run, stop, status, code } = parts(page, index);
-			expect(await contrast(run)).toBeGreaterThan(4.5);
+			const area = index === 2 ? BANDS : ALL;
+			expect(await contrast(run, run, area)).toBeGreaterThan(4.5);
 			await run.hover();
-			expect(await contrast(run)).toBeGreaterThan(4.5);
+			expect(await contrast(run, run, area)).toBeGreaterThan(4.5);
 			await run.click();
 			await expect(status).toHaveText("Running");
 			expect(await contrast(stop)).toBeGreaterThan(4.5);
@@ -266,14 +300,15 @@ test("Run, Stop, and messages are readable in every look", async ({ page }) => {
 			await code.hover();
 			expect(await contrast(stop)).toBeGreaterThan(4.5);
 			await stop.click();
-			await expect(run).toBeVisible();
+			await expect(status).toHaveText(/^Stopped/);
+			expect(await contrast(status, run, area)).toBeGreaterThan(4.5);
 		}
 	}
 });
 
 test("Run is readable in every Bartleby accent", async ({ page }) => {
 	await open(page, block("1"), { head: css(bartleby, follow) });
-	const { run, reset } = parts(page);
+	const { run, copy } = parts(page);
 	for (const theme of ["light", "dark"])
 		for (const accent of ["blue", "coral", "moss", "teal", "plum"]) {
 			await page.locator("html").evaluate(
@@ -286,7 +321,7 @@ test("Run is readable in every Bartleby accent", async ({ page }) => {
 					["theme", theme],
 				] as const,
 			);
-			for (const part of [reset, run]) {
+			for (const part of [copy, run]) {
 				await part.hover();
 				expect(await contrast(run), `${accent}, ${theme}`).toBeGreaterThan(4.5);
 			}
@@ -297,25 +332,113 @@ test("the whole line between the code and its output is Run", async ({
 	page,
 }) => {
 	await open(page, block("6 * 7", "", SAVED));
-	const { host, run, reset, copy, output } = parts(page);
+	const { host, run, reset, output } = parts(page);
 	const box = async (part: Locator) => {
 		const found = await part.boundingBox();
 		if (!found) throw new Error("This part isn't on the page.");
 		return found;
 	};
-	const [panel, line, second, third] = await Promise.all(
-		[host.locator(".block"), run, reset, copy].map(box),
-	);
-	if (!panel || !line || !second || !third) throw new Error("No boxes");
-	expect(line.x - panel.x).toBeLessThanOrEqual(1);
-	expect(second.x - (line.x + line.width)).toBeLessThanOrEqual(1);
-	expect(panel.x + panel.width - (third.x + third.width)).toBeLessThanOrEqual(
-		1,
-	);
-	expect(line.width).toBeGreaterThan(panel.width / 2);
+	const panel = await box(host.locator(".block"));
+	const line = await box(run);
+	expect(panel.width - line.width).toBeLessThanOrEqual(2);
 	// Its far end works as well as its label does.
 	await run.click({ position: { x: line.width - 4, y: line.height - 4 } });
 	await expect(output).toHaveText("42");
+	// Now there's something to put back, so Reset gets the end of the line.
+	const [shorter, end] = [await box(run), await box(reset)];
+	expect(end.x - (shorter.x + shorter.width)).toBeLessThanOrEqual(1);
+	expect(panel.x + panel.width - (end.x + end.width)).toBeLessThanOrEqual(1);
+});
+
+test("Reset shows up only when there's something to put back", async ({
+	page,
+}) => {
+	await open(page, block("6 * 7", "", SAVED) + block("x = 1"));
+	const { host, run, reset, code, output } = parts(page);
+	await expect(run).toBeVisible();
+	await expect(reset).toBeHidden();
+	// After a run, and with the keyboard, which goes on to Run.
+	await run.click();
+	await expect(output).toHaveText("42");
+	await reset.focus();
+	await page.keyboard.press("Enter");
+	await expect(output).toHaveText("Saved output2");
+	await expect(reset).toBeHidden();
+	await expect(run).toBeFocused();
+	// After an edit, in the plain field and then in the fuller editor.
+	await code.click();
+	await page.keyboard.type("1");
+	await expect(host.locator(".cm-content")).toBeVisible();
+	await reset.click();
+	await expect(host).toHaveJSProperty("code", "6 * 7");
+	await expect(reset).toBeHidden();
+	await code.click();
+	await page.keyboard.type("1");
+	await expect(reset).toBeVisible();
+	await expect(parts(page, 1).reset).toBeHidden();
+	// After a script changes the code, but not when a script makes the block.
+	await parts(page, 1).host.evaluate((element) => {
+		const made = document.createElement("callie-py");
+		made.code = "x = 3";
+		element.after(made);
+		(element as CalliePy).code = "x = 2";
+	});
+	await expect(parts(page, 1).reset).toBeVisible();
+	await expect(parts(page, 2).run).toBeVisible();
+	await expect(parts(page, 2).reset).toBeHidden();
+});
+
+test("Copy never hides code for good", async ({ page }) => {
+	const long = `# ${"moon ".repeat(13)}end`;
+	await page.setViewportSize({ width: 640, height: 700 });
+	await open(page, block(`${long}\nx = 1`) + block("x = 1  # short"));
+	const { host, code, copy } = parts(page);
+	/** Where the first line's text ends, scrolled as far as it goes. */
+	const endOfLine = (selector: string) =>
+		host.evaluate((element, name) => {
+			const root = element.shadowRoot;
+			const line = root?.querySelector(name);
+			if (!line) throw new Error(`There's no ${name}.`);
+			for (const box of root?.querySelectorAll(".code, .cm-scroller") ?? [])
+				box.scrollLeft = box.scrollWidth;
+			const range = document.createRange();
+			range.selectNodeContents(line);
+			return Math.max(...[...range.getClientRects()].map((rect) => rect.right));
+		}, selector);
+	const start = async () => (await copy.boundingBox())?.x ?? 0;
+	expect(await endOfLine(".source .token-comment")).toBeLessThanOrEqual(
+		await start(),
+	);
+	await code.click();
+	await page.keyboard.press("ControlOrMeta+End");
+	await page.keyboard.type("0");
+	await expect(host.locator(".cm-content")).toBeVisible();
+	expect(await endOfLine(".cm-line")).toBeLessThanOrEqual(await start());
+	// A short line doesn't scroll at all.
+	const scrolls = await parts(page, 1).host.evaluate((element) => {
+		const box = element.shadowRoot?.querySelector(".code");
+		return (box?.scrollWidth ?? 0) - (box?.clientWidth ?? 0);
+	});
+	expect(scrolls).toBe(0);
+	// On a phone, the code starts below it.
+	await page.setViewportSize({ width: 360, height: 740 });
+	const button = await copy.boundingBox();
+	const first = await host.locator(".cm-line").first().boundingBox();
+	expect(first?.y).toBeGreaterThanOrEqual(
+		(button?.y ?? 0) + (button?.height ?? 0) - 6,
+	);
+});
+
+test("one property changes the accent everywhere", async ({ page }) => {
+	await open(page, block("x = 'Io'"), {
+		head: "<style>callie-py { --callie-accent: #844c9e; }</style>",
+	});
+	expect(await computed(page, ".token-string", "color")).toBe(
+		"rgb(132, 76, 158)",
+	);
+	const { run } = parts(page);
+	expectColor((await painted(run))[0], tint([247, 246, 243], [132, 76, 158]));
+	expect(await contrast(run)).toBeGreaterThan(4.5);
 });
 
 test("a message on the line doesn't get in Stop's way", async ({ page }) => {
@@ -446,7 +569,7 @@ test("ignores other design systems' generic names", async ({ page }) => {
 });
 
 test("changes its look in 15 lines of CSS or fewer", async ({ page }) => {
-	for (const sheet of [docsLook, bareLook]) {
+	for (const sheet of [docsLook, jupiterLook, bareLook]) {
 		const lines = sheet
 			.replace(/\/\*[\s\S]*?\*\//g, "")
 			.split("\n")
@@ -514,10 +637,12 @@ test("copies the code as it is now", async ({ page, browserName }) => {
 	);
 	await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 	await open(page, block("x = 1"));
-	const { code, copy, status } = parts(page);
+	const { host, code, copy, spoken } = parts(page);
 	await type(page, code, "x = 2");
 	await copy.click();
-	await expect(status).toHaveText("Copied");
+	await expect(host.locator(".copy")).toHaveText("Copied");
+	await expect(spoken).toHaveText("Copied.");
+	await expect(copy).toBeVisible();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
 		"x = 2",
 	);

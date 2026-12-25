@@ -1,5 +1,4 @@
-/* A docs-site look: a dark panel, a blue Run line, and round corners. */
-callie-py.docs {
+callie-py {
 	--callie-surface: #1a1e23;
 	--callie-rule: #343b44;
 	--callie-ink: #f5f7f9;
@@ -9,8 +8,6 @@ callie-py.docs {
 	--callie-error: #ff9b8f;
 	--callie-color-keyword: #ff9fdc;
 	--callie-color-string: #ffd479;
-	--callie-color-function: #6cc7f5;
 	--callie-font-body: Arial, Helvetica, sans-serif;
 	--callie-radius: 1.25rem;
-	--callie-radius-control: 2rem;
 }

@@ -33,6 +33,8 @@ export interface EditorOptions {
 	/** The code as it is now, and what's selected in it. */
 	code: string;
 	selection: [from: number, to: number];
+	/** Called after each change to the code. */
+	onEdit: () => void;
 }
 
 /** The same classes as highlight.ts, so both take the same colors. */
@@ -93,6 +95,9 @@ export function mountEditor(options: EditorOptions): Editor {
 			python(),
 			syntaxHighlighting(highlight),
 			theme,
+			EditorView.updateListener.of((update) => {
+				if (update.docChanged) options.onEdit();
+			}),
 			EditorView.contentAttributes.of({
 				"aria-label": "Python code",
 				"aria-describedby": "hint",

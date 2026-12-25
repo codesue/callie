@@ -126,7 +126,14 @@ button,
 	font: inherit;
 }
 
+/* The code sits beside it, in what's left of the width. */
+.copy {
+	float: inline-end;
+	margin-inline-start: 0.5rem;
+}
+
 .toolbar {
+	clear: both;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -225,6 +232,7 @@ button,
 
 /* Paper can't run code. */
 @media print {
+	.copy,
 	.toolbar,
 	.ask {
 		display: none !important;

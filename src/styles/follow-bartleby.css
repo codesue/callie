@@ -8,7 +8,6 @@ callie-py {
 	display: block;
 	--callie-accent: var(--accent);
 	--callie-accent-soft: var(--accent-soft);
-	--callie-accent-ink: var(--accent-ink);
 	--callie-surface: var(--surface);
 	--callie-rule: var(--rule);
 	--callie-ink: var(--ink);

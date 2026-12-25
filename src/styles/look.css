@@ -6,7 +6,10 @@
 
 :host {
 	--_accent: var(--callie-accent, var(--bartleby-teal));
-	--_soft: var(--callie-accent-soft, var(--bartleby-teal-soft));
+	--_soft: var(
+		--callie-accent-soft,
+		var(--callie-accent, var(--bartleby-teal-soft))
+	);
 	--_ink: var(--callie-ink, var(--bartleby-ink));
 	--_muted: var(--callie-ink-muted, var(--bartleby-ink-muted));
 	--_comment: var(--_muted);
@@ -16,6 +19,7 @@
 	--_radius: var(--callie-radius, var(--bartleby-radius-md));
 	--_small: var(--callie-text-small, var(--bartleby-text-small));
 	--_space: var(--callie-space, var(--bartleby-space-4));
+	--_copy: var(--callie-copy-width, 4.5rem);
 
 	margin-block: var(--callie-margin, 1.5rem);
 	color: var(--_ink);
@@ -27,13 +31,14 @@
 }
 
 .block {
+	position: relative;
 	background: var(--_surface);
 	border: var(--_rule);
 	border-radius: var(--_radius);
 }
 
 .about {
-	padding: calc(var(--_space) * 0.75) var(--_space) 0;
+	padding: calc(var(--_space) * 0.75) var(--_copy) 0 var(--_space);
 	color: var(--_muted);
 }
 
@@ -48,8 +53,30 @@
 	line-height: var(--callie-leading-code, var(--bartleby-leading-code));
 }
 
-.about ~ .code {
+.about:not([hidden]) ~ .code {
 	padding-block-start: calc(var(--_space) * 0.5);
+}
+
+/*
+ * Copy sits in the corner, over the end of the first line. That line leaves
+ * room for it, so a long one scrolls clear. A narrow block has no room to
+ * spare, so there the code starts below it.
+ */
+.source {
+	min-inline-size: max(100%, var(--_first, 0ch) + var(--_copy) - var(--_space));
+}
+
+.cm-line:first-child {
+	padding-inline-end: calc(var(--_copy) - var(--_space));
+}
+
+.about:not([hidden]) ~ .code :is(.source, .cm-line:first-child),
+.narrow :is(.source, .cm-line:first-child) {
+	--_copy: var(--_space);
+}
+
+.narrow .about[hidden] ~ .code {
+	padding-block-start: calc(var(--_space) * 2.5);
 }
 
 .input {
@@ -87,13 +114,44 @@ button:hover {
 }
 
 /*
- * The line between the code and its output is the Run button, with Reset and
- * Copy at its end. Messages sit on top of Run, and the download fills it from
- * behind, so all three share a grid cell.
+ * Copy lines up with whatever is beside it. Its lowest pixels are see-through,
+ * so it doesn't touch the second line.
+ */
+.copy {
+	position: absolute;
+	z-index: 1;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	margin: 0;
+	padding: var(--_above, var(--_space)) var(--_space) 0;
+	background:
+		linear-gradient(
+			var(--callie-code-background, transparent),
+			var(--callie-code-background, transparent)
+		),
+		var(--_surface);
+	background-clip: padding-box;
+	border-width: 0 0 0.375rem;
+	border-radius: 0 calc(var(--_radius) - 1px) 0 0;
+}
+
+.copy:focus-visible {
+	outline-offset: -2px;
+}
+
+.narrow,
+.about:not([hidden]) + .copy {
+	--_above: calc(var(--_space) * 0.5);
+}
+
+/*
+ * The line between the code and its output is the Run button, with Reset at
+ * its end once there's something to put back. Messages sit on top of Run, and
+ * the download fills it from behind, so all three share a grid cell.
  */
 .toolbar {
 	display: grid;
-	grid-template-columns: minmax(min-content, 1fr) auto auto;
+	grid-template-columns: minmax(min-content, 1fr) auto;
 	align-items: stretch;
 	gap: 0;
 	background: var(--callie-toolbar-background, transparent);
@@ -114,7 +172,7 @@ button:hover {
 	border-radius: var(--callie-radius-toolbar, 0);
 }
 
-.toolbar :is(.reset, .copy) {
+.toolbar .reset {
 	border-inline-start: var(--_rule);
 }
 
@@ -122,31 +180,34 @@ button:hover {
 	outline-offset: -2px;
 }
 
-.toolbar .run {
-	--_tint: 22%;
-	z-index: 1;
+:is(.run, .confirm),
+:is(.run, .confirm):hover {
 	color: var(
 		--callie-run-ink,
 		color-mix(in srgb, var(--_accent) 60%, var(--_ink))
 	);
 	background: var(
 		--callie-run-background,
-		color-mix(in srgb, var(--_soft) var(--_tint), transparent)
+		color-mix(in srgb, var(--_soft) var(--_tint, 22%), transparent)
 	);
-	text-align: start;
 	text-decoration: none;
 	transition: background-color 120ms;
 }
 
-.toolbar .run:hover {
+:is(.run, .confirm):hover {
 	--_tint: 32%;
+}
+
+.toolbar .run {
+	z-index: 1;
+	text-align: start;
 }
 
 .toolbar .stop {
 	color: var(--callie-stop-ink, var(--_ink));
 	background: var(
 		--callie-stop-background,
-		color-mix(in srgb, var(--_soft) var(--_tint), transparent)
+		color-mix(in srgb, var(--_soft) var(--_tint, 22%), transparent)
 	);
 }
 
@@ -154,14 +215,18 @@ button:hover {
 	background: transparent;
 }
 
-/* Clicks go through a message to Run. */
+/* A message sits on Run or Stop, so it takes that one's color, and lets clicks through. */
 .status {
 	z-index: 2;
 	align-self: center;
 	padding: 0.25rem calc(var(--_space) * 0.5) 0.25rem
 		var(--callie-run-width, 4.5rem);
-	color: var(--_ink);
+	color: var(--callie-run-ink, var(--_ink));
 	pointer-events: none;
+}
+
+.stop ~ .status {
+	color: var(--callie-stop-ink, var(--_ink));
 }
 
 .narrow .status.message {
@@ -227,7 +292,8 @@ button:hover {
 	border-end-start-radius: var(--_corner, var(--callie-radius-toolbar, 0));
 }
 
-.toolbar .copy {
+.toolbar > .reset,
+.toolbar:has(> .reset[hidden]) > :is(.run, .progress) {
 	border-end-end-radius: var(--_corner, var(--callie-radius-toolbar, 0));
 }
 
@@ -242,20 +308,7 @@ button:hover {
 
 .confirm {
 	padding: 0 var(--_space);
-	color: var(
-		--callie-run-ink,
-		var(--callie-accent-ink, var(--bartleby-accent-ink))
-	);
-	background: var(--callie-run-background, var(--_soft));
-}
-
-.confirm:hover {
-	color: var(
-		--callie-run-ink,
-		var(--callie-accent-ink, var(--bartleby-accent-ink))
-	);
 	text-decoration: none;
-	filter: brightness(1.05);
 }
 
 .ask input {

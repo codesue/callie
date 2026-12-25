@@ -1,12 +1,10 @@
-/* A bare block, with a few lines of a page's own style. */
-callie-py[bare]::part(block) {
+callie-py::part(block) {
 	border-block: 2px solid;
 	padding-block: 0.75rem;
 }
-callie-py[bare]::part(code) {
-	font-size: 1rem;
-	padding-block-end: 1.25rem;
+callie-py::part(code) {
+	padding-block-end: 1rem;
 }
-callie-py[bare]::part(output) {
+callie-py::part(output) {
 	margin-block-start: 0.75rem;
 }
