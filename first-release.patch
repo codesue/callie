@@ -68,6 +68,25 @@ index efcb0ff..9e82ebf 100644
  ```
  
  Then import it in a script that runs on the page. In Astro, [the integration](docs/markdown.md#in-astro) does that for you.
+diff --git a/RELEASING.md b/RELEASING.md
+index 746faf5..0467222 100644
+--- a/RELEASING.md
++++ b/RELEASING.md
+@@ -16,14 +16,6 @@ bartleby add github
+ 
+ npm can't trust a workflow until the package exists, so we publish the first version to npm by hand. `bartleby release` prints the command. Pushing the tag still starts the workflow, and its npm job fails for that version.
+ 
+-For 0.1.0 only, take out the text that says Callie isn't on npm. Do it after you set the version, and commit it with the release:
+-
+-```sh
+-git apply first-release.patch
+-git rm --quiet first-release.patch
+-git add --update
+-```
+-
+ ## After the first release
+ 
+ Before the next release, set up trusted publishing and approval for npm. [Set up publishing to npm and PyPI](https://github.com/codesue/bartleby/blob/main/docs/publishing.md#set-up-npm) has the steps.
 diff --git a/site/index.md b/site/index.md
 index 7ac4ace..3ca10d9 100644
 --- a/site/index.md

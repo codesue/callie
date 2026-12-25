@@ -4,7 +4,7 @@ All notable changes to Callie are recorded here. The format follows [Keep a Chan
 
 ## Unreleased
 
-The first version of Callie, the successor to io-repl.
+The first version of Callie, a tag that makes the Python on a web page runnable. It replaces io-repl, and [a guide](https://github.com/codesue/callie/blob/main/docs/moving-from-io-repl.md) says what to rename.
 
 ### Added
 

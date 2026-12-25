@@ -21,7 +21,7 @@ For 0.1.0 only, take out the text that says Callie isn't on npm. Do it after you
 ```sh
 git apply first-release.patch
 git rm --quiet first-release.patch
-git add README.md site/index.md
+git add --update
 ```
 
 ## After the first release
@@ -79,6 +79,12 @@ bartleby release
 Run `bartleby release` on the release branch, or on main if you didn't test a candidate. It asks which version to release and sets it in the project's files. In `CHANGELOG.md`, it moves what's under Unreleased into a section for the release. It writes the release notes to `.bartleby/drafts/`, and saves the steps it prints next to them, in `next-steps.md`.
 
 ## Commit, tag, and publish
+
+The release notes say `npm install -g`, but Callie goes in a site's folder. Take out the `-g`:
+
+```sh
+perl -pi -e 's/npm install -g /npm install /' .bartleby/drafts/*/release-notes.md
+```
 
 Check the release notes, then run the commands `bartleby release` printed: commit, tag, push, publish, and create the GitHub release. The GitHub release comes last, so the version is published before its notes are. If you started on main, the commands start the release branch first. If a workflow in `.github/workflows/` publishes the release, `bartleby release` says so, and also prints the commands to publish by hand, for when the workflow can't.
 
