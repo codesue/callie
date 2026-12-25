@@ -23,7 +23,7 @@ For 0.1.0 only, three things differ from the steps below:
   ```sh
   git apply first-release.patch
   git rm --quiet first-release.patch
-  git add README.md site/index.md
+  git add README.md docs/writing.md site/index.md
   ```
 
 - Publish by hand with `npm publish --access public`, because npm can only trust a workflow for a package it already has.

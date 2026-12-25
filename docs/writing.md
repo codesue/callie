@@ -57,28 +57,38 @@ unified()
 
 `allowDangerousHtml` keeps the HTML in your Markdown, which is where saved figures are.
 
+## Get the command
+
+The rest of this guide uses the `callie` command, which comes with Callie.
+
+Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie). Then run `npm install` in your site's folder with the path to your copy, such as `npm install ../callie`.
+
 ## Start from a notebook
 
 ```sh
-npx callie import moons.ipynb
+npx @codesue/callie import moons.ipynb
 ```
 
 `callie import` turns a Jupyter notebook into `moons.md`. Its code goes in blocks that share variables, with the notebook's outputs saved under them. Its figures go in a new folder, `moons-figures`. The command doesn't run your code, change the notebook, or replace a file.
 
-- To get a whole HTML page instead, name one: `npx callie import moons.ipynb moons.html`.
+- To get a whole HTML page instead, name one: `npx @codesue/callie import moons.ipynb moons.html`.
 - If your site doesn't have Callie's plugin, add `--tags` to get `<callie-py>` tags in the Markdown.
 - In Astro, add `--figures public/images`, so Astro publishes the figures.
 
 The command lists the packages that your code imports. It doesn't guess: if a module doesn't come with Pyodide, it tells you, so you can add the right name to `packages`.
 
-It takes out lines that only set Jupyter up, such as `%matplotlib inline`, and turns `%pip install` into `packages`. Code that only Jupyter can run, such as `!ls`, becomes an ordinary code block. So does an output that needs Jupyter, if it has a plain version.
+Some code only makes sense in Jupyter:
+
+- Lines that set it up, such as `%matplotlib inline`, are left out.
+- `%pip install` turns into `packages`.
+- Code that only Jupyter can run, such as `!ls`, becomes an ordinary code block.
 
 Then run `callie save` on the new file. It finds the blocks that don't run in a browser, such as one that opens a file on your computer. It also draws the figures in your page's colors.
 
 ## Save output
 
 ```sh
-npx callie save moons.md
+npx @codesue/callie save moons.md
 ```
 
 `callie save` opens a page in a browser, runs each block in order, and writes what it shows into your file. It works on HTML and Markdown, and changes nothing else in the file.
@@ -98,22 +108,20 @@ npm install --save-dev playwright
 npx playwright install chromium
 ```
 
-Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie) and run `npm install` with the path to your copy, such as `npm install ../callie`.
-
 ### Match your page
 
 Name the page your blocks are on, and figures get its colors:
 
 ```sh
-npx callie save moons.md --page http://localhost:4321/moons/
+npx @codesue/callie save moons.md --page http://localhost:4321/moons/
 ```
 
-Without `--page`, an HTML file is its own page, and Markdown gets a blank one with Callie's default look. `--page` can also be an HTML file that your site builder wrote.
+Without `--page`, an HTML file is its own page, and Markdown gets a blank one with Callie's default look. `--page` can also be an HTML file that your site builder wrote, such as `dist/moons/index.html`.
 
 Figures are saved next to the file. To put new ones somewhere else, add `--figures` and a folder:
 
 ```sh
-npx callie save src/pages/moons.md --figures public/images
+npx @codesue/callie save src/pages/moons.md --figures public/images
 ```
 
 Astro sites need that, because Astro only publishes a saved figure from `public/`. A figure in `public/` or `static/` gets an address that starts after that folder, such as `/images/moons-figure-1.png`. If your site needs another address or name, change it in your file. The command keeps using it.
@@ -123,15 +131,16 @@ Astro sites need that, because Astro only publishes a saved figure from `public/
 With `--check`, the command changes nothing. It exits with 1 if any output is out of date, so your tests can run it:
 
 ```sh
-npx callie save --check posts/*.md
+npx @codesue/callie save --check posts/*.md
 ```
 
-It prints where each block is and the first line that differs.
+For each block that changed, you see where it is and the first line that differs.
 
 ### What it leaves alone
 
 - A block with an error, or one that runs for over two minutes. The command prints why and exits with 1.
 - A block that runs on a server. Your code isn't sent there.
+- A `<callie-py>` in the middle of a paragraph, which can't hold saved output. Put the tag on lines of its own.
 - A block that asks something with `input()`, because nobody is there to answer.
 - Output you want to keep as you wrote it, such as a random number or an error you're explaining. Add `data-keep` to it in HTML, or `keep` in Markdown:
 

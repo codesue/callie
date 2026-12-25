@@ -45,19 +45,19 @@ Suzen was away for these.
 ### Run all
 
 - **Run all is a box of its own, above a session's first block.** Readers meet it before the blocks it runs. It was that block's top line until Suzen suggested moving it out, because there it looked like it belonged to one block.
-- **It's as wide as a block, in the same color as Run.** The others were a box as wide as its words, which looked like a stray label, and one without the color, which didn't look like a button.
-- **It doesn't float in a corner of the page.** Pages have other things there, and a reader wouldn't know which blocks it runs.
+- **The box is as wide as a block, in the same color as Run.** I compared two others. One was as wide as its words, and looked like a stray label. One had no color, and didn't look like a button.
+- **Run all doesn't float in a corner of the page.** Pages have other things there, and a reader wouldn't know which blocks it runs.
 - **With two blocks, it says "Run both".** "Run all 2" reads like a typo.
-- **It stops at the first block that doesn't finish, and says which one.** That block may be off the screen, so the line says "Stopped at block 2". Scrolling to it would move the reader's place.
-- **It keeps variables from earlier runs.** The other way is to restart Python first, as "Restart and run all" does in a notebook. That takes a few seconds, and clears every other session on the page.
+- **The run stops at the first block that doesn't finish, and says which one.** That block may be off the screen, so the line says "Stopped at block 2". Scrolling to it would move the reader's place.
+- **Variables from earlier runs stay.** The other way is to restart Python first, as "Restart and run all" does in a notebook. That takes a few seconds, and clears every other session on the page.
 
 ### Questions from input()
 
-- **Python waits through JSPI, which needs no headers.** JSPI lets WebAssembly wait for a promise. Suzen agreed to it, knowing that older browsers, such as Safari 26, show a sentence instead. The other ways are the two headers, which GitHub Pages can't send, and a service worker that adds them, which would take over every request on the author's site.
+- **Python waits through JSPI, which needs no headers.** JSPI lets WebAssembly wait for a promise. Suzen agreed to it, knowing that older browsers, such as Safari 26, show a sentence instead. The other ways are the two headers, which GitHub Pages can't send, and a service worker that adds them. That worker would take over every request on the author's site.
 - **On isolated pages, shared memory carries the answer, even where JSPI works.** That page already runs Python the older way, and Stop depends on it.
 - **The question looks like a line in a terminal.** I compared three versions: this one, a boxed field with a tinted button, and a field on a line of its own. This one takes the least room, and the answer stays where it was typed.
 - **The field takes the keyboard, unless the reader is in another field on the page.** After the answer, focus goes to the output. If it went back to Run, a second Enter would run the code again.
-- **A browser that can't ask shows the saved output again.** The other way is an error with a traceback, but the reader's code isn't wrong. The run ends there, even in code that catches exceptions.
+- **A browser that can't ask shows the saved output again.** The other way is an error with a traceback, but the reader's code isn't wrong. The run ends there, even in code that catches every error. Otherwise, a loop that asks until it gets a number would never end.
 - **An answer is 10,000 characters at most.** Shared memory has a fixed size, so the field stops there in every browser.
 
 ### Figures
@@ -94,9 +94,11 @@ The other way needs no change to Bartleby. A project runs its own script before 
 - **Playwright isn't installed with Callie.** Most people who add Callie to a page won't use the command, and Playwright is big. The command says how to get it.
 - **What's saved is ordinary HTML or Markdown in the author's file.** It can be read, changed, and compared like the rest of the post. The other way is a separate file of outputs, which the page would need JavaScript to show.
 - **A block with an error isn't saved, and the command fails.** An error in a post is more often a mistake than the point. To show one on purpose, write it by hand and add `data-keep`.
-- **It doesn't run blocks that use a server.** That would send code somewhere without asking, which a block never does.
+- **Blocks that use a server don't run.** That would send code somewhere without asking, which a block never does.
 - **Figures are drawn in light and dark, and one file does for both if they're the same.** Text comes from the light run.
 - **`--check` compares text exactly and figures by eye.** Up to 0.05% of a figure's pixels can differ, because Python can round differently after an update.
+- **The docs say `npx @codesue/callie`, not `npx callie`.** Without Callie installed, `npx` looks on npm for a package with that name. There, `callie` is someone else's date picker.
+- **In MDX, saved text goes in a string inside braces.** MDX reads text between tags as Markdown, so a line that started with a dash broke the page.
 - **What runs in Node is in `tools/`, not `dist/`.** People copy `dist/` to their sites, and readers shouldn't get a copy of the command.
 
 ### Notebooks
@@ -104,11 +106,11 @@ The other way needs no change to Bartleby. A project runs its own script before 
 - **`callie import` writes `python run` code blocks, and HTML if you name an `.html` file.** Suzen picked Markdown first, because it's what blogs are written in. `--tags` is for sites without the plugin.
 - **The outputs come from the notebook, and nothing runs.** So importing is quick, needs no browser, and is safe with a notebook you haven't read. `callie save` runs it afterward.
 - **Every cell shares one session, because that's how the notebook ran.** Its name comes from the file's.
-- **It lists only packages that come with Pyodide, or that the notebook installs itself.** Any other name could be a file next to the notebook, or a stranger's package on PyPI with the same name. The command says what's missing instead.
-- **It drops the version of a package that comes with Pyodide.** Pyodide has one version of each, so a pinned one wouldn't install.
+- **The import lists only packages that come with Pyodide, or that the notebook installs itself.** Any other name could be a file next to the notebook, or a stranger's package on PyPI with the same name. The command says what's missing instead.
+- **A package that comes with Pyodide loses its version.** Pyodide has one version of each, so a pinned one wouldn't install.
 - **Code that only Jupyter can run becomes an ordinary code block.** The other way is a Run button that always fails.
 - **`display()` works in every block.** Notebooks use it all the time, and otherwise each of those cells would need a rewrite.
-- **It never replaces a file, and has no option to.** You may have edited the last one.
+- **An import never replaces a file, and has no option to.** You may have edited the last one.
 - **Formulas in an HTML page become MathML.** Browsers draw it without a script or a style sheet. In Markdown, formulas stay as they were, for your site to handle.
 
 ### How it's built

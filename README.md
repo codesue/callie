@@ -102,12 +102,12 @@ Markdown turns that into `<pre><code>`, which keeps its line breaks before Calli
 Readers see saved output before they run anything, and without JavaScript. One command runs your blocks and writes it into the file, HTML or Markdown:
 
 ```sh
-npx callie save moons.html
+npx @codesue/callie save moons.html
 ```
 
 With `--check`, it changes nothing, and fails if any output is out of date. The [writing guide](docs/writing.md) has the details.
 
-To start from a Jupyter notebook, run `npx callie import moons.ipynb`. It writes `moons.md`, with the notebook's outputs saved.
+To start from a Jupyter notebook, run `npx @codesue/callie import moons.ipynb`. It writes `moons.md`, with the notebook's outputs saved.
 
 You can also write saved output yourself. Text goes in a `<pre>`:
 

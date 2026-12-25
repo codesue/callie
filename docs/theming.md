@@ -109,7 +109,7 @@ callie-py::part(run) {
 
 ## Start from nothing
 
-A block with `bare` has no colors, corners, or tint. It keeps what it needs to work: the code field, a few plain buttons, and a download bar, all in the page's own font and ink. Style it with `::part()`. To color the code, use the `--callie-color-*` properties.
+A block with `bare` has no colors, corners, or tint. What's left is what it needs to work: the code field, a few plain buttons, and a download bar. They use the page's own font and ink. Style it with `::part()`. To color the code, use the `--callie-color-*` properties.
 
 ## Looks to copy
 

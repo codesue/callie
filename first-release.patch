@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index af5daf4..8d2feb1 100644
+index 7cd5516..7f4713d 100644
 --- a/README.md
 +++ b/README.md
 @@ -14,14 +14,7 @@ You can try a demo on the [project page](https://codesue.github.io/callie/).
@@ -56,6 +56,21 @@ index af5daf4..8d2feb1 100644
  Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, Firefox, and WebKit.
  
  ## Usage
+diff --git a/docs/writing.md b/docs/writing.md
+index 050138b..ba223eb 100644
+--- a/docs/writing.md
++++ b/docs/writing.md
+@@ -59,9 +59,7 @@ unified()
+ 
+ ## Get the command
+ 
+-The rest of this guide uses the `callie` command, which comes with Callie.
+-
+-Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie). Then run `npm install` in your site's folder with the path to your copy, such as `npm install ../callie`.
++The rest of this guide uses the `callie` command, which comes with Callie. `npx` downloads it the first time. To keep the same version every time, run `npm install --save-dev @codesue/callie`.
+ 
+ ## Start from a notebook
+ 
 diff --git a/site/index.md b/site/index.md
 index fb06e8e..db6e8ed 100644
 --- a/site/index.md
