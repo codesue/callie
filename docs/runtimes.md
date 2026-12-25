@@ -1,6 +1,6 @@
 # Runtimes
 
-A block's Python runs in one of three places. The first is the default, and the other two are for code that a browser can't run.
+A block runs its Python in the reader's browser. For code that a browser can't run, use a server instead.
 
 | Where | Set it with | Good for |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ A block's Python runs in one of three places. The first is the default, and the 
 | A Jupyter server | `jupyter-url` | Your own server, for a class or a team |
 | A Binder server | `binder` | Packages that need regular Python, such as full PyTorch, with nothing to host |
 
-Set an attribute on one block, or set it for the whole page with a `<meta>` tag whose name starts with `callie-`:
+Set the attribute on one block. For every block on a page, use a `<meta>` tag with `callie-` before the attribute's name:
 
 ```html
 <meta name="callie-binder" content="OWNER/REPO/REF">
@@ -18,15 +18,15 @@ A block's own attribute wins. `runtime="pyodide"` brings one block back to the b
 
 ## In the browser
 
-Callie uses [Pyodide](https://pyodide.org) 314.0.8, which is Python 3.14.2 compiled to WebAssembly. The first Run downloads it from jsDelivr, 6.2 MB, and shows the progress. All of a page's blocks share it, and the browser keeps it for later visits.
+Callie uses [Pyodide](https://pyodide.org) 314.0.8, which is Python 3.14.2 compiled to WebAssembly. The first Run downloads 6.2 MB from jsDelivr and shows how far along it is. Every block on the page shares that copy, and the browser keeps it for later visits.
 
 ### What the code can reach
 
-Python here can do what a script on your page can do. It can ask other sites for data, if they allow it, and it can ask your own site for pages as the reader, with their cookies. Readers run code that they can see, but they may paste code from somewhere else. If your site has accounts, put runnable pages on a separate address that doesn't share its cookies.
+Python here can do what a script on your page can do. It can ask your own site for pages with the reader's cookies, and other sites for data if they allow it. Readers can see the code they run, but they might paste in code from somewhere else. If your site has accounts, put runnable pages on a separate address that doesn't share its cookies.
 
 ### Packages
 
-List what the code imports in `packages`, with spaces or commas between:
+List what the code imports in `packages`, separated by spaces or commas:
 
 ```html
 <callie-py packages="numpy pandas>=2.2 https://example.com/moons-1.0-py3-none-any.whl">
@@ -37,9 +37,9 @@ These work:
 - Packages that come with Pyodide, such as NumPy, pandas, Matplotlib, and scikit-learn
 - Pure Python packages from PyPI
 - PyPI packages with a WebAssembly wheel for this Python
-- Any of those as a wheel's address, which can be relative to the page. Another site has to allow it with a CORS header.
+- The address of a wheel, on your site or on one that allows it with a CORS header
 
-Callie installs only what's listed, plus what those packages need. When a package can't run in a browser, the block says so instead of failing at the import.
+Callie installs only what you list and what those packages need. When a package can't run in a browser, the block says so instead of failing at the import.
 
 ### PyTorch, as an experiment
 
@@ -52,7 +52,7 @@ There's no official PyTorch for browsers. Callie works with [an unofficial build
 | Download | 27 MB for the wheel and 20 MB for the packages it needs, on top of Python |
 | First run | 21 seconds in one test on a fast connection |
 
-Our tests train a small linear regression with it, and the losses, weight, and bias match regular CPU PyTorch to five decimal places. That's the evidence so far, so test your own code before you rely on it.
+I tested it on a small linear regression. The losses, weight, and bias match regular CPU PyTorch to five decimal places. That's the only evidence so far, so test your own code before you rely on it.
 
 It doesn't have `torch.compile`, GPUs, more than one thread, or data loader workers.
 
@@ -64,11 +64,11 @@ GitHub doesn't let other sites read its downloads, so host the wheel yourself. T
 
 In this repo, `npm run site` downloads the wheel, checks it, and puts it in `_site/wheels/`.
 
-We also tried [torchnative](https://pypi.org/project/torchnative/) 0.1.0b12 from PyPI. It imports, but `mse_loss` raises `NotImplementedError`.
+I also tried [torchnative](https://pypi.org/project/torchnative/) 0.1.0b12 from PyPI. It imports, but `mse_loss` raises `NotImplementedError`.
 
 ### Your own copy of Pyodide
 
-To avoid the CDN, host [a Pyodide release](https://github.com/pyodide/pyodide/releases) and point to its folder. Use version 314.0.8, which is the one Callie is tested with:
+To avoid the CDN, host [a Pyodide release](https://github.com/pyodide/pyodide/releases) and point to its folder. Use version 314.0.8, because that's the one I test with:
 
 ```html
 <meta name="callie-pyodide-src" content="/pyodide/">
@@ -76,7 +76,7 @@ To avoid the CDN, host [a Pyodide release](https://github.com/pyodide/pyodide/re
 
 ### Stopping code
 
-Stop works on any code, even a loop that never ends. Usually it ends Python and starts a new one, so every block loses its variables, and Callie says so.
+Stop works on any code, even a loop that never ends. On most sites it restarts Python, so every block loses its variables, and Callie says so.
 
 If your pages are [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated), Stop interrupts the code instead, as Ctrl+C does, and variables stay. That takes two headers, which some hosts can't set:
 
@@ -97,13 +97,13 @@ Figures need `data:` images. For the CDN and PyPI, also allow `https://cdn.jsdel
 
 ## On a server
 
-A block that runs on a server says where above the code. The first Run on a page asks before it sends anything:
+A block on a server says where it runs, above the code. The first Run on a page asks before it sends anything:
 
 > Running this sends the code to mybinder.org, outside your browser. Don't add anything private to it.
 
-If the server is slow, full, or gone, the block says so in plain words and keeps showing the saved output. So always save an output in these blocks.
+If the server is slow, full, or gone, the block says so and keeps showing the saved output. Always save an output in these blocks.
 
-Packages come from the server, so `packages` does nothing here.
+A server has its own packages, so `packages` does nothing here.
 
 ### Jupyter
 
@@ -121,7 +121,7 @@ c.ServerApp.allow_origin = "https://www.example.com"
 
 Each page gets its own kernel, and Callie shuts it down when the page closes. If the server shuts it down first, the next Run starts a new one, and the blocks say their variables are gone.
 
-A server like this runs any code it's sent. Put it behind a login, and don't run it on a machine that holds anything private.
+This server runs any code that it gets. Put it behind a login, and don't use a machine that holds anything private.
 
 ### Binder
 
@@ -131,13 +131,13 @@ A server like this runs any code it's sent. Put it behind a login, and don't run
 <callie-py binder="OWNER/REPO/REF">
 ```
 
-Put a tag or a commit in place of `REF`, so the environment doesn't change under your page. Without one, it's the default branch. For a GitLab repo, start with `gl/` and write the slash in its name as `%2F`. For another BinderHub, add `binder-url`.
+Use a tag or a commit for `REF`, so the environment doesn't change after you publish. If you leave it out, Binder uses the default branch. For a GitLab repo, start with `gl/` and write the slash in its name as `%2F`. For another BinderHub, add `binder-url`.
 
 The first start after a change builds the environment, which takes minutes. After that, starts are faster: `binder-examples/requirements` on mybinder.org, which was already built, took 24 seconds from Run to output. Servers have at least 1 GB of memory and at most 2 GB, and stop after about 10 minutes without use.
 
 ### This repo's Binder environment
 
-[`binder/`](../binder/) has regular CPU PyTorch 2.16.0, NumPy, and Matplotlib on Python 3.13. In our tests, a small training run and a figure peaked at 381 MB of memory.
+[`binder/`](../binder/) has regular CPU PyTorch 2.16.0, NumPy, and Matplotlib on Python 3.13. In my tests, a small training run and a figure used at most 381 MB of memory.
 
 On mybinder.org, the first run took 4 minutes, and 3 of them were the build. Running the block again took about a second. To try it:
 
@@ -153,4 +153,4 @@ On mybinder.org, the first run took 4 minutes, and 3 of them were the build. Run
 
 ## Add another runtime
 
-A runtime is a class with one `run` method. [`src/runtimes/types.ts`](../src/runtimes/types.ts) describes it: a runtime gets the code, reports events such as text, figures, and errors, and says how the run ended. Both of Callie's use [`src/python/runner.py`](../src/python/runner.py), which turns code into those events in any Python, so output looks the same everywhere.
+A runtime is a class with one `run` method, which [`src/runtimes/types.ts`](../src/runtimes/types.ts) describes. It gets the code, reports text, figures, and errors as they happen, and says how the run ended. Both of Callie's runtimes run the code with [`src/python/runner.py`](../src/python/runner.py), so the output looks the same in both.

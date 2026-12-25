@@ -1,6 +1,6 @@
 # Moving from io-repl
 
-Callie does what `<io-repl>` did, with a new tag and a different way to write the code.
+Callie does what `<io-repl>` did, with a new tag and new names for its settings.
 
 ## Change the tag
 
@@ -26,7 +26,7 @@ If you have an `io-repl:not(:defined)` rule that hides the element while it load
 | `pyodide-src`, the path to `pyodide.js` | `pyodide-src`, the folder that holds a Pyodide 314.0.8 release |
 | `button-label` | None. The button always says Run or Stop. |
 | `disable-button` | None. For code that nobody should run, use a plain code block. |
-| `execute` | None. Python is a big download, so it waits for the reader. To run a block yourself, call its `run()` method. |
+| `execute` | None. Python is a 6 MB download, so it waits for the reader. To run a block yourself, call its `run()` method. |
 | `src` | None. Put the code in the page, so it's there without JavaScript. |
 
 ## Change the styles

@@ -28,7 +28,7 @@ Suzen was away for these.
 - **A task that outlives its run is canceled, unless its block has a `session`.** Its text would show up in whichever block runs next.
 - **Text shows the moment it's printed.** Callie used to hold some back during fast loops, and then a loop that hung never showed the rest. The page now does the holding, once a frame.
 - **Rich output has the block's font, but not a web font.** A frame can't use the page's web fonts, so it takes the next font in the list.
-- **The whole line between the code and its output is Run.** Suzen picked it from sketches of four places for the buttons, after turning down a round one. It's easy to tap, and it fills with color as Python downloads. `bare` keeps a plain row.
+- **The whole line between the code and its output is Run.** Suzen picked it from sketches of four places for the buttons, after turning down a round one. It's a big target on a phone, and it fills with color as Python downloads. `bare` keeps a plain row.
 - **The word Run is darker than the accent, and messages on the line are in full ink.** On its tint, plain teal has a contrast of 4.1 to 1, and small text needs 4.5. The other way is a paler tint, which is hard to see.
 - **Copy is in the top corner, and Reset is on the Run line.** They used to sit side by side, and it was too easy to press the wrong one. A corner is where most code blocks have Copy. In a narrow block, the code starts below it.
 - **Reset shows up after the first run or edit.** Until then there's nothing to put back, so the line is all Run. The other way is to always show it, as p5.js's reference does.
@@ -46,7 +46,7 @@ Suzen was away for these.
 - **Setting `--callie-accent` changes the tint of the Run line too.** It used to take two properties. `--callie-accent-soft` still sets the tint by itself.
 - **Highlighting before that is a small tokenizer in `src/highlight.ts`.** It knows comments, strings, numbers, keywords, and names after `def` and `class`, and not much else. A real parser would use up the 15 KB.
 - **Settings for the whole page are `<meta name="callie-...">` tags.** A script that sets them would have to run before Callie, and `<meta>` doesn't.
-- **Callie speaks Jupyter's protocol itself.** The official client is much bigger than all of Callie. The cost is that we have to follow protocol changes.
+- **Callie speaks Jupyter's protocol itself.** The official client is much bigger than all of Callie. The cost is keeping up when the protocol changes.
 - **The default look has copies of Bartleby's values, not a link to its file.** So a block looks right on any page. A test fails when Bartleby's values change, and `npm run generate` updates them.
 - **Pyodide loads from jsDelivr at an exact version.** Updating it is a release of Callie, so a page never changes on its own.
 
@@ -59,7 +59,7 @@ Suzen was away for these.
 
 ### The project page
 
-- **One demo replaced five sections.** The page had eight blocks in a row, and Suzen found it too much. Figures, looks, and PyTorch are choices in the demo now. Shared variables are only in the README.
+- **One demo replaced five sections.** The page had eight blocks in a row, and Suzen said that was too much. Figures, looks, and PyTorch are choices in the demo now. Shared variables are only in the README.
 - **The demo shows the HTML for what you pick, and a test pastes it into an empty page.** It has to look and run the same there.
 - **The demo's HTML is in `scripts/widgets/`, as on Bartleby's page.** Bartleby 0.3.0 ends a wide figure at its first blank line, and Python has blank lines.
 
