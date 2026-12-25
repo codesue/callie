@@ -94,7 +94,7 @@ callie-py::part(run) {
 | Part | What it is |
 | --- | --- |
 | `block` | The whole panel |
-| `run-all` | The line on top of a session's first block that runs them all |
+| `run-all` | The button above a session's first block that runs them all |
 | `about`, `session`, `place` | The lines above the code: what it shares, and where it runs |
 | `code`, `source`, `input` | The code's box, the colored code in it, and the field on top of that |
 | `toolbar`, `button` | The line under the code, and every button |

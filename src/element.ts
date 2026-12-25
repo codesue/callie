@@ -22,8 +22,8 @@ const RUNNING_AFTER = 300;
 const COPIED_FOR = 2000;
 
 const TEMPLATE = `
-<div class="block" part="block" role="group">
 <button class="all" part="button run-all" type="button" hidden><span></span> <span class="fact" part="session"></span></button>
+<div class="block" part="block" role="group">
 <div class="top">
 <p class="about" part="about" hidden></p>
 <button class="copy" part="button copy" type="button" title="Copy">
@@ -415,7 +415,7 @@ export class CalliePy extends Base {
 		this.#editor?.setReadOnly(this.#input.readOnly);
 	}
 
-	/** The line on a session's first block that runs them all. */
+	/** The button above a session's first block that runs them all. */
 	#describeAll(count: number): void {
 		this.#all.hidden = count === 0;
 		const [label, fact] = this.#all.children as unknown as HTMLElement[];

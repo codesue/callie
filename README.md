@@ -43,7 +43,7 @@ Browsers don't load scripts like this one on a page you open as a file, so you'd
 python3 -m http.server
 ```
 
-Once a version is out, you can load it from a CDN instead, or install it with `npm install @codesue/callie` and import it:
+Once a version is out, you can load it from a CDN instead, or install it with `npm install @codesue/callie` and import it. Use the whole CDN address, because the rest of Callie loads from the same folder:
 
 ```html
 <script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
@@ -138,7 +138,7 @@ Each block starts fresh every time it runs. To share variables between blocks, g
 <callie-py session="moons">365 / days</callie-py>
 ```
 
-The first of them gets a line on top that runs them all in order, and stops at the first error.
+A button above the first runs them all in order, and stops at the first error.
 
 ### Attributes
 

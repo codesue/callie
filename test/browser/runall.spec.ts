@@ -141,12 +141,13 @@ for (const [look, [attribute, css]] of Object.entries(LOOKS))
 				() => document.documentElement.scrollWidth - innerWidth,
 			);
 			expect(overflow).toBeLessThanOrEqual(0);
-			const [button, code] = await Promise.all([
+			const [button, first] = await Promise.all([
 				all.boundingBox(),
-				parts(page).host.locator(".source").boundingBox(),
+				parts(page).host.locator(".block").boundingBox(),
 			]);
-			expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThanOrEqual(
-				code?.y ?? 0,
-			);
+			// It stands apart from the first block, as wide as it is.
+			const end = (button?.y ?? 0) + (button?.height ?? 0);
+			expect((first?.y ?? 0) - end).toBeGreaterThanOrEqual(15);
+			expect(button?.width).toBeCloseTo(first?.width ?? 0, 0);
 		}
 	});

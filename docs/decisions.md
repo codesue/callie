@@ -44,8 +44,9 @@ Suzen was away for these.
 
 ### Run all
 
-- **Run all is the top line of a session's first block.** Suzen picked it from sketches of three places. Readers meet it before the blocks it runs, and the code sits between it and Run.
-- **Copy moves down to the code when that line is there.** They do different things, so they don't share a corner.
+- **Run all is a box of its own, above a session's first block.** Readers meet it before the blocks it runs. It was that block's top line until Suzen suggested moving it out, because there it looked like it belonged to one block.
+- **It's as wide as a block, in the same color as Run.** The others were a box as wide as its words, which looked like a stray label, and one without the color, which didn't look like a button.
+- **It doesn't float in a corner of the page.** Pages have other things there, and a reader wouldn't know which blocks it runs.
 - **With two blocks, it says "Run both".** "Run all 2" reads like a typo.
 - **It stops at the first block that doesn't finish, and says which one.** That block may be off the screen, so the line says "Stopped at block 2". Scrolling to it would move the reader's place.
 - **It keeps variables from earlier runs.** The other way is to restart Python first, as "Restart and run all" does in a notebook. That takes a few seconds, and clears every other session on the page.

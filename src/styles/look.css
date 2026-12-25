@@ -207,7 +207,11 @@ button:hover {
 	);
 	background: var(
 		--callie-run-background,
-		color-mix(in srgb, var(--_soft) var(--_tint, 22%), transparent)
+		color-mix(
+			in srgb,
+			var(--_soft) var(--_tint, 22%),
+			var(--_under, transparent)
+		)
 	);
 	text-decoration: none;
 	transition: background-color 120ms;
@@ -217,21 +221,13 @@ button:hover {
 	--_tint: 32%;
 }
 
-/* The line on top of a session's first block looks like the one under the code. */
+/* Run all isn't one block's button, so it stands as far from the first as blocks do. */
 .all {
-	margin: 0;
+	--_under: var(--_surface);
+	margin: 0 0 calc(var(--_space) * 1.5);
 	padding: 0 var(--_space);
-	border-width: 0;
-	border-block-end: var(--_rule);
-	border-radius: calc(var(--_radius) - 1px) calc(var(--_radius) - 1px) 0 0;
-}
-
-.all:not([hidden]) ~ .top {
-	--_corner-top: 0;
-}
-
-.all:focus-visible {
-	outline-offset: -2px;
+	border: var(--_rule);
+	border-radius: var(--_radius);
 }
 
 .fact {
