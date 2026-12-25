@@ -20,6 +20,7 @@ Suzen was away for these.
 - **Reset puts back the code and saved output, and leaves a session's variables alone.** Clearing them would surprise the other blocks that share them. The other way is a second button to clear variables.
 - **No autorun.** Python is a 6 MB download, so it waits for a reader. A page can call `run()` itself.
 - **Stopping restarts Python on most pages.** Interrupting it without a restart needs cross-origin isolation, which GitHub Pages and most static hosts can't turn on. Callie uses the interrupt when it can.
+- **Python always has an interrupt buffer to check, even when nothing can write to it.** Without one, WebKit kept running loops after Stop, each using a processor, until Python took over 20 seconds to start again. With one, Python calls JavaScript often enough for the worker to end. A loop of 3 million steps takes about 250 ms either way in Chromium. The alternative was to tell Safari readers to reload the page.
 - **Output stops at 200,000 characters.** More would slow the page down, and the block says what's left out. The number is in `src/python/runner.py`.
 - **HTML results are off unless the author adds `rich-output`,** and then they show in a frame that can't run scripts. The other way is to show them in the page, which would let code change it.
 - **After a reader edits the code, a new figure's description says so.** The author's words may not fit it anymore.

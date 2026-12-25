@@ -435,3 +435,18 @@ test("says when a part of Python doesn't work in the browser", async ({
 	await expect(parts(page).output).toContainText(hint);
 	await expect(parts(page).spoken).toContainText(hint);
 });
+
+// WebKit used to keep running loops that were stopped, until there was too little
+// processor time left to start Python again.
+test("stopping loops again and again leaves nothing running", async ({
+	page,
+}) => {
+	await open(page, block("while True:\n    pass"));
+	const { run, stop, status } = parts(page);
+	for (let i = 0; i < 6; i++) {
+		await run.click();
+		await expect(status).toHaveText("Running", { timeout: 15_000 });
+		await stop.click();
+		await expect(status).toHaveText(/^Stopped/);
+	}
+});

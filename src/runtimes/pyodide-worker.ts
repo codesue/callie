@@ -153,7 +153,10 @@ async function start(url: string, interrupt?: Int32Array): Promise<void> {
 		send({ kind: "text", stream, text: `${text}\n` });
 	pyodide.setStdout({ batched: fromC("stdout") });
 	pyodide.setStderr({ batched: fromC("stderr") });
-	if (interrupt) pyodide.setInterruptBuffer(interrupt);
+	// WebKit, which Safari uses, leaves a worker running after terminate() while its
+	// code is in a Python loop. With a buffer to check, Python calls JavaScript every
+	// so often, and the worker ends.
+	pyodide.setInterruptBuffer(interrupt ?? new Int32Array(1));
 	const namespace = pyodide.toPy({ __name__: "callie_runner" });
 	pyodide.runPython(runnerSource, {
 		globals: namespace,
