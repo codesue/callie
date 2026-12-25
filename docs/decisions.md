@@ -145,10 +145,12 @@ The other way needs no change to Bartleby. A project runs its own script before 
 
 ### The project page
 
-- **The page opens with why running code matters, and speaks to "we" and "you".** Suzen found the last opening boring, and it called the reader "they".
+- **The page opens with why running code matters, and speaks to "you".** Suzen found the last opening boring, and it called the reader "they". The next one said "we", until Suzen asked for "you".
 - **No whimsy.** Suzen would rather get things right and make them intuitive. So the page has no jokes, and numbers you can drag are off the list.
 - **After the demo, each feature gets a section that looks different.** The page once had eight blocks in a row, and Suzen said that was too much. Then it had only a demo, and that was too little. So there's a Markdown file beside its post, two blocks that share variables, and a list of commands.
 - **The demo starts without output.** Pressing Run shows something new that way. Suzen picked it over a saved output, which showed the same thing twice. The blocks below keep theirs.
+- **The number to change in the demo is `nights`.** The orbits are facts, so a reader who changes one only makes it wrong. How long to watch is up to them. The other way is an example with made-up numbers.
+- **The steps show only the part of their HTML that matters.** Two short tags show the shared `session`, and a link goes to the page's Markdown for the rest. The other way is all of the HTML, which would repeat the code right below it.
 - **The demo shows the HTML for what you pick, and a test runs it on an empty page.** It has to look and run the same there.
 - **That HTML is always in view, with no Copy button.** The demo is for trying Callie, so seeing the block and its HTML together matters more than copying. Its edges line up with the controls and the block. A tab was a close second.
 - **The demo and the Markdown example are in `scripts/widgets/`, as on Bartleby's page.** In `site/index.md`, markdownlint reads their Python comments as headings.

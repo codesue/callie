@@ -51,6 +51,31 @@ test("the demo starts without output, and Run shows the moons", async ({
 	expect((await output.innerText()).trimEnd()).toBe(MOONS);
 });
 
+test("a longer watch in the demo shows more nights", async ({ page }) => {
+	await page.goto(PAGE);
+	/** Changes how many nights a block watches, as the page suggests. */
+	const watch = async (label: string, nights: number) => {
+		await page
+			.locator(`callie-py[label="${label}"]`)
+			.evaluate((element, nights) => {
+				const block = element as CalliePy;
+				block.code = block.code.replace(
+					/^nights = \d+$/m,
+					`nights = ${nights}`,
+				);
+			}, nights);
+		return (await run(page, label)).locator(".output");
+	};
+	const notes = await watch("Galileo's notes", 17);
+	const rows = (await notes.innerText()).trimEnd().split("\n");
+	expect(rows).toHaveLength(17);
+	expect(rows.slice(0, 8).join("\n")).toBe(MOONS);
+	await choose(page, ["Example", "figure"]);
+	const figure = await watch("What Galileo saw", 40);
+	await expect(figure.locator("img")).toBeVisible();
+	await expect(figure.locator(".error")).toHaveCount(0);
+});
+
 test("the post's saved output is what it prints", async ({ page }) => {
 	await page.goto(PAGE);
 	const post = page.locator('callie-py[label="A year on Io"]');

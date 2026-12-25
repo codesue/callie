@@ -53,11 +53,16 @@ it("has a page or a heading behind every link to this repo", () => {
 				.replaceAll(" ", "-"),
 		);
 	const here = "https://github.com/codesue/callie";
+	const raw =
+		"https://raw.githubusercontent.com/codesue/callie/refs/heads/main/";
 	let links = 0;
 	for (const file of DOCS) {
 		const text = read(file).replace(/^( *)(`{3,}).*?^\1\2$/gms, "");
 		for (const [, to = ""] of text.matchAll(/(?:\]\(|href=")([^)"\s]+)/g)) {
-			const own = to.replace(here, "").replace(/^\/blob\/main\//, "/");
+			const own = to
+				.replace(raw, "/")
+				.replace(here, "")
+				.replace(/^\/blob\/main\//, "/");
 			if (/^https?:/.test(own) || /^\/(issues|releases)/.test(own)) continue;
 			const [name = "", anchor] = own.split("#");
 			const target = own.startsWith("/")

@@ -1,12 +1,12 @@
 # Callie
 
-The best way to understand code is to change it and see what happens. Most pages make that hard. We copy the example, set up Python somewhere else, and lose our place.
+The best way to understand code is to change it and see what happens. Most pages make that hard. You copy the example, set up Python somewhere else, and lose your place.
 
-With Callie, we stay on the page. Press Run, change a number, and press Run again. Add Callie to your blog or docs with one tag. The code runs in your browser, so there's no Python to install and no server to set up.
+With Callie, you stay on the page. Press Run, change a number, and press Run again. Add Callie to your blog or docs with one tag. The code runs in your browser, so there's no Python to install and no server to set up.
 
 ## Try it
 
-Run the code, then try numbers of your own. The first time, your browser downloads Python, which is 6 MB. You can also pick a look, an accent, and a theme.
+Run the code to watch Jupiter's moons, one night at a time. Then change `nights` to watch for longer. The first time, your browser downloads Python, which is 6 MB, about the size of a high-resolution photo. You can also pick a look, an accent, and a theme.
 
 <!-- npm run site replaces these lines with the files in scripts/widgets/. -->
 
@@ -14,13 +14,18 @@ Run the code, then try numbers of your own. The first time, your browser downloa
 
 ## Markdown
 
-Write your post in Markdown, as you already do. With Callie's plugin for Astro or remark, a Python code block marked `run` gets a Run button.
+If your blog or docs are in Markdown, you can skip the tag. With Callie's plugin for Astro or remark, a Python code block marked `run` gets a Run button.
 
 <div class="wide" data-widget="markdown"></div>
 
 ## Steps
 
 Break a long example into steps. Blocks with the same `session` share their variables, and one button runs them in order.
+
+```html
+<callie-py session="orbits">…</callie-py>
+<callie-py session="orbits">…</callie-py>
+```
 
 <callie-py session="orbits" label="Days for one orbit">
 
@@ -45,6 +50,8 @@ print(f"Ganymede {ganymede / io:.2f}")
 Ganymede 4.04</samp></pre>
 
 </callie-py>
+
+[This page's Markdown](https://raw.githubusercontent.com/codesue/callie/refs/heads/main/site/index.md) has both blocks in full, with their saved output.
 
 ## Notebooks
 

@@ -2,9 +2,9 @@
 
 Runnable Python code blocks for any web page.
 
-The best way to understand code is to change it and see what happens. Most pages make that hard. We copy the example, set up Python somewhere else, and lose our place.
+The best way to understand code is to change it and see what happens. Most pages make that hard. You copy the example, set up Python somewhere else, and lose your place.
 
-With Callie, we stay on the page. Press Run, change a number, and press Run again. You can try Callie on the [project page](https://codesue.github.io/callie/).
+With Callie, you stay on the page. Press Run, change a number, and press Run again. You can try Callie on the [project page](https://codesue.github.io/callie/).
 
 ![A loop over Jupiter's moons, with a copy icon in its corner, a plum line that says Run under it, and its output](docs/images/block.png)
 
