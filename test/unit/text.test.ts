@@ -14,6 +14,35 @@ describe("dedent", () => {
 		expect(dedent("if x:\n    y")).toBe("if x:\n    y");
 	});
 
+	it("handles code that starts right after its tag in tidy HTML", () => {
+		expect(dedent("import numpy as np\n    np.arange(3)\n  ")).toBe(
+			"import numpy as np\nnp.arange(3)",
+		);
+		expect(dedent("# Two moons\n\n      moons = 2\n      moons")).toBe(
+			"# Two moons\n\nmoons = 2\nmoons",
+		);
+		expect(
+			dedent("for i in x:  # each\n        print(i)\n    print('done')"),
+		).toBe("for i in x:  # each\n    print(i)\nprint('done')");
+		expect(dedent("moons = {\n        'Io': 1,\n    }\n    moons")).toBe(
+			"moons = {\n    'Io': 1,\n}\nmoons",
+		);
+	});
+
+	it("leaves code alone when the indentation is Python's own", () => {
+		for (const code of [
+			"def f():\n    return 1",
+			"def f():  # one\n    return 1",
+			"moons = {\n    'Io': 1,\n    'Europa': 2}",
+			"print(1,\n      2)",
+			"total = 1 + \\\n    2",
+			'text = """Io\n    Europa"""',
+			"text = '''\n    Io\n    '''",
+			"if x:\n    y\nelse:\n    z",
+		])
+			expect(dedent(code)).toBe(code);
+	});
+
 	it("handles code that's empty or only spaces", () => {
 		expect(dedent("")).toBe("");
 		expect(dedent("  \n  ")).toBe("");

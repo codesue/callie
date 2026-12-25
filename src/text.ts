@@ -1,18 +1,41 @@
 // Small text helpers, kept free of the DOM so they're easy to test.
 
-/** Removes blank lines around the code and the indentation every line shares. */
+/** How many spaces or tabs a line starts with. */
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/** Removes blank lines around the code and the indentation it got from the HTML. */
 export function dedent(text: string): string {
 	const lines = text
 		.replace(/\r\n?/g, "\n")
 		.replace(/^(?:[ \t]*\n)+|\s+$/g, "")
 		.split("\n");
+	const skipped = startsAfterTag(lines) ? 1 : 0;
 	const indents = lines
+		.slice(skipped)
 		.filter((line) => line.trim())
-		.map((line) => /^[ \t]*/.exec(line)?.[0].length ?? 0);
+		.map(indentOf);
 	const shared = Math.min(...indents);
-	return shared > 0 && Number.isFinite(shared)
-		? lines.map((line) => line.slice(shared)).join("\n")
-		: lines.join("\n");
+	if (!Number.isFinite(shared)) return lines.join("\n");
+	return lines
+		.map((line, i) => (i < skipped ? line : line.slice(shared)))
+		.join("\n");
+}
+
+/**
+ * Whether the code starts right after its tag, as in <code>x = 1, so only the
+ * lines below have the HTML's indentation. Python indents only after a line
+ * that opens something. When the first line does, the line below it is deeper
+ * than all the others only if there's extra indentation.
+ */
+function startsAfterTag([first = "", ...rest]: string[]): boolean {
+	const indents = rest.filter((line) => line.trim()).map(indentOf);
+	const [next = 0] = indents;
+	const least = Math.min(...indents);
+	if (indentOf(first) > 0 || least === 0 || next === 0) return false;
+	// A string that goes on past the first line has its own spaces.
+	if (/"""|'''/.test(first)) return false;
+	const opens = /[:([{,\\]\s*(?:#.*)?$/.test(first);
+	return !opens || next > least;
 }
 
 /** 6.2 MB for 6238850. */
