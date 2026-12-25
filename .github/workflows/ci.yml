@@ -65,5 +65,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:packed
+      - run: npm run test:astro
       # The project page's saved output has to be what its blocks show.
       - run: npm run save -- --check

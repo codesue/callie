@@ -12,6 +12,7 @@ The first version of Callie, the successor to io-repl.
 - The code and its saved output are ordinary HTML, so they're there without JavaScript.
 - Python runs in the reader's browser with Pyodide 314.0.8. It downloads on the first Run, and shows how far along it is.
 - Blocks can use Pyodide's packages, packages from PyPI that work in a browser, and wheels by address. A block says so when a package can't run there.
+- With the Astro integration or the remark plugin, a Markdown code block marked `python run` becomes a block.
 - `callie save` runs the blocks in an HTML or Markdown file and writes what they show into it. With `--check`, it fails if any output is out of date.
 - Matplotlib figures show with the author's description, in the block's own colors. An author can save a light and a dark version.
 - Tracebacks show only the reader's own code.

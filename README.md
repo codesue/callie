@@ -74,7 +74,16 @@ A block shows what the code prints, the value of its last line, Matplotlib figur
 
 ### In Markdown
 
-Use a fenced code block, with a blank line above and below it:
+With Callie's plugin for Astro or remark, add `run` to a code block. The [writing guide](docs/writing.md#mark-code-blocks-to-run) has the setup.
+
+````markdown
+```python run packages=numpy
+import numpy as np
+np.sqrt(16.689)
+```
+````
+
+Anywhere else, put the code block in a tag, with a blank line above and below it:
 
 ````markdown
 <callie-py>
@@ -147,7 +156,7 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 
 ### Guides
 
-- [Writing](docs/writing.md): save output, and keep it up to date.
+- [Writing](docs/writing.md): use plain code blocks in Markdown or Astro, save their output, and keep it up to date.
 - [Theming](docs/theming.md): change a color or two, or start from scratch.
 - [Runtimes](docs/runtimes.md): add packages, try PyTorch, or run the code on a Jupyter or Binder server.
 - [Moving from io-repl](docs/moving-from-io-repl.md): what to rename, if you used Callie's predecessor.

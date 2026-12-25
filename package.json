@@ -32,6 +32,14 @@
 			"default": "./dist/callie.js"
 		},
 		"./callie.js": "./dist/callie.js",
+		"./astro": {
+			"types": "./tools/plugins/astro.d.ts",
+			"default": "./tools/astro.js"
+		},
+		"./remark": {
+			"types": "./tools/plugins/remark.d.ts",
+			"default": "./tools/remark.js"
+		},
 		"./bartleby.css": "./dist/bartleby.css",
 		"./package.json": "./package.json"
 	},
@@ -65,6 +73,7 @@
 		"test": "npm run build && vitest run",
 		"test:browser": "npm run site && playwright test",
 		"test:packed": "npm run build && node scripts/test-packed.ts",
+		"test:astro": "npm run build && node scripts/test-astro.ts",
 		"prepack": "npm run build"
 	},
 	"devDependencies": {

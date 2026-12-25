@@ -1,0 +1,5 @@
+{
+	"extends": "./tsconfig.build.json",
+	"compilerOptions": { "outDir": "tools" },
+	"include": ["src/plugins/astro.ts", "src/plugins/remark.ts"]
+}

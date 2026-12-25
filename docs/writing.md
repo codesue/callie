@@ -1,6 +1,61 @@
 # Writing
 
-Readers see a block's saved output before they run anything, and without JavaScript. One command writes it for you.
+Write runnable blocks as plain Markdown, and let one command save what they show.
+
+## Mark code blocks to run
+
+With a plugin, a code block marked `python run` becomes a `<callie-py>`. Its attributes go after `run`:
+
+````markdown
+```python run session=moons packages="numpy matplotlib"
+import numpy as np
+```
+
+```output
+What the block shows
+```
+````
+
+A code block marked `output` right under it is its saved output. So is a `<picture>` or an `<img>` with `slot="output"`. Other code blocks stay as they are. A misspelled attribute stops the build and says where it is.
+
+The file is still ordinary Markdown, so it reads well on GitHub too.
+
+### In Astro
+
+Add Callie to `astro.config.mjs`:
+
+```js
+import callie from "@codesue/callie/astro";
+import { defineConfig } from "astro/config";
+
+export default defineConfig({
+  integrations: [callie()],
+});
+```
+
+That covers Markdown and MDX. It also loads Callie, but only on pages that have a block. Before Callie loads, and without JavaScript, readers see the code in Astro's own colors.
+
+In an `.astro` file, write `<callie-py is:raw>`, so Astro leaves the braces in your Python alone.
+
+### With remark
+
+Add the plugin before the ones that color code, and load Callie on the page yourself:
+
+```js
+import callie from "@codesue/callie/remark";
+import rehypeStringify from "rehype-stringify";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import { unified } from "unified";
+
+unified()
+  .use(remarkParse)
+  .use(callie)
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(rehypeStringify, { allowDangerousHtml: true });
+```
+
+`allowDangerousHtml` keeps the HTML in your Markdown, which is where saved figures are.
 
 ## Save output
 
@@ -43,7 +98,7 @@ Figures are saved next to the file. To put new ones somewhere else, add `--figur
 npx callie save src/pages/moons.md --figures public/images
 ```
 
-A figure in `public/` or `static/` gets an address that starts after that folder, such as `/images/moons-figure-1.png`. If your site needs another address or name, change it in your file. The command keeps using it.
+Astro sites need that, because Astro only publishes a saved figure from `public/`. A figure in `public/` or `static/` gets an address that starts after that folder, such as `/images/moons-figure-1.png`. If your site needs another address or name, change it in your file. The command keeps using it.
 
 ### Keep it up to date
 

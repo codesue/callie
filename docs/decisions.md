@@ -51,6 +51,25 @@ Suzen was away for these.
 - **Matplotlib's settings last as long as a session does.** One block's `plt.style.use` used to change every later figure on the page.
 - **Light and dark versions of a saved figure go in a `<picture>`.** It's the web's own way, so it works without JavaScript. Callie then picks by the block's colors, because a page's theme switch doesn't change what `<picture>` sees.
 
+### Markdown and Astro
+
+- **The plugin is for remark, not rehype.** Rehype plugins run after Astro colors the code, and by then the words after `python` are gone. The other way is to have authors turn that coloring off.
+- **Astro has an integration of its own.** Since version 7, Astro reads Markdown with Sätteri, which doesn't run remark plugins. The integration adds the right plugin for either one. The other way is to have authors install `@astrojs/markdown-remark`.
+- **The word is `run`, after `python`.** Editors and GitHub still color the code as Python. The other way is a new language name, such as `callie`, which they wouldn't.
+- **Saved output is a code block marked `output` right under it.** `callie save` writes it, and it reads well on GitHub. The other way is a `<pre slot="output">`.
+- **A misspelled attribute stops the build.** Otherwise `pakages=numpy` would break only when a reader presses Run.
+- **Astro pages load Callie only if they have a block.** Every page gets a line that checks. The other way is to have authors import it on each page.
+
+#### What Bartleby would need
+
+Bartleby's page builder can't use this plugin, because it reads Markdown with markdown-it. The same thing works there with a small rule of its own. A trial version in a scratch copy of Bartleby 0.3.1 took 26 lines, and handled lists, saved output, and figures. Nothing in Bartleby itself changed. To do it for real:
+
+1. Callie adds `@codesue/callie/markdown-it`, with that rule. It can share `src/fence.ts`.
+2. Bartleby adds a setting that names a markdown-it plugin, and passes it to `.use()` in `site.ts`. That's the only change to how it builds pages.
+3. A project turns it on, and adds Callie's script to `site/head.html`. Its site script copies `dist/` into `_site/callie/`, as this repo's does.
+
+The other way needs no change to Bartleby. A project runs its own script before `bartleby build` that writes the tags into a copy of the page. It's more to keep working.
+
 ### Saving output
 
 - **`callie save` opens the page in a real browser and runs its blocks there.** So the output is what a reader would get, from the same Python and in the page's own colors. The other way is to run the code with the Python on your computer, which has other versions.

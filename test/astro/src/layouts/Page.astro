@@ -1,0 +1,21 @@
+---
+import { ClientRouter } from "astro:transitions";
+
+const { title } = Astro.props.frontmatter;
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{title}</title>
+<ClientRouter />
+</head>
+<body>
+<main>
+<h1>{title}</h1>
+<slot />
+<p><a href="/">Moons</a> <a href="/plain/">Plain</a></p>
+</main>
+</body>
+</html>

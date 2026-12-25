@@ -32,6 +32,8 @@ const BUNDLES: Record<string, string> = {
 /** What each file in src/ becomes in tools/. */
 const TOOLS: Record<string, string> = {
 	"cli/main.ts": "callie.js",
+	"plugins/astro.ts": "astro.js",
+	"plugins/remark.ts": "remark.js",
 };
 
 /** Points import() at the finished bundle instead of pulling it in. */
@@ -155,8 +157,9 @@ await writeFile(
 await chmod(command, 0o755);
 await cp(src("styles/follow-bartleby.css"), path.join(dist, "bartleby.css"));
 
-execFileSync(
-	path.join(root, "node_modules/.bin/tsc"),
-	["-p", "tsconfig.build.json"],
-	{ cwd: root, stdio: "inherit" },
-);
+// The types of what a page imports, and of what a site's build imports.
+for (const config of ["tsconfig.build.json", "tsconfig.tools.json"])
+	execFileSync(path.join(root, "node_modules/.bin/tsc"), ["-p", config], {
+		cwd: root,
+		stdio: "inherit",
+	});
