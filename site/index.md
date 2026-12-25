@@ -52,7 +52,7 @@ Already have it in Jupyter? The `callie` command turns a notebook into a post, a
 
 <ul class="guides commands">
 <li><code>callie import</code><span>Turns a notebook into Markdown or a web page, with its output saved under the code.</span></li>
-<li><code>callie save</code><span>Runs your blocks and saves what they show, so you see it before you press Run.</span></li>
+<li><code>callie save</code><span>Runs your blocks and saves what they show. It can run each time you build your site.</span></li>
 <li><code>callie save --check</code><span>Changes nothing, and fails if a saved output is out of date. Your tests can run it.</span></li>
 </ul>
 
@@ -63,7 +63,7 @@ Callie isn't on npm yet. For now, build it from [the repo](https://github.com/co
 <ul class="guides">
 <li><a href="https://github.com/codesue/callie#usage">Usage</a><span>Write a block, save its output, or share variables between blocks.</span></li>
 <li><a href="https://github.com/codesue/callie/blob/main/docs/markdown.md">Markdown</a><span>Set up Astro or remark, then use plain code blocks.</span></li>
-<li><a href="https://github.com/codesue/callie/blob/main/docs/command.md">The callie command</a><span>Save output, or start from a notebook.</span></li>
+<li><a href="https://github.com/codesue/callie/blob/main/docs/command.md">Command</a><span>Save output, or start from a notebook.</span></li>
 <li><a href="https://github.com/codesue/callie/blob/main/docs/theming.md">Theming</a><span>Change a color or two, or start from scratch.</span></li>
 <li><a href="https://github.com/codesue/callie/blob/main/docs/runtimes.md">Runtimes</a><span>Add packages, load data, or run the code on a Jupyter or Binder server.</span></li>
 </ul>

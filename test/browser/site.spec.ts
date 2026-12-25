@@ -248,3 +248,34 @@ test("the page reads well without JavaScript", async ({ browser }) => {
 	await expect(page.locator("#demo figcaption")).toBeHidden();
 	await context.close();
 });
+
+test("everything on the page is big enough to tap", async ({
+	browser,
+	browserName,
+}) => {
+	const context = await browser.newContext({
+		viewport: { width: 360, height: 740 },
+		hasTouch: true,
+		isMobile: browserName !== "firefox",
+	});
+	const page = await context.newPage();
+	await page.goto(PAGE);
+	const targets = page.locator(
+		".controls label, callie-py button:visible, callie-py .code:visible",
+	);
+	expect(await targets.count()).toBeGreaterThan(20);
+	for (const target of await targets.all()) {
+		const [what, width, height] = await target.evaluate((element) => {
+			// A choice is its label, plus the radio button that can reach past it.
+			const parts = [element, ...element.querySelectorAll("input[type=radio]")];
+			const boxes = parts.map((part) => part.getBoundingClientRect());
+			return [
+				element.outerHTML,
+				Math.max(...boxes.map((box) => box.width)),
+				Math.max(...boxes.map((box) => box.height)),
+			] as const;
+		});
+		expect(Math.min(width, height), what).toBeGreaterThanOrEqual(44);
+	}
+	await context.close();
+});

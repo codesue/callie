@@ -158,7 +158,7 @@ figure > callie-py {
 	outline: 0;
 }
 
-/* On a touch screen, each choice is 44px tall and doesn't overlap the next. */
+/* On a touch screen, each choice is 44px or more both ways, and doesn't overlap the next. */
 @media (pointer: coarse) {
 	.tabs label,
 	.looks label,
@@ -178,6 +178,12 @@ figure > callie-py {
 
 	.accents label + label {
 		margin-inline-start: 0.5rem;
+	}
+
+	.tabs input {
+		inset-inline: -0.5rem;
+		inline-size: calc(100% + 1rem);
+		block-size: 100%;
 	}
 
 	.accents input {
