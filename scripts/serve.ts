@@ -91,7 +91,7 @@ function binder(repo: string, response: ServerResponse): void {
 function file(name: string): Promise<Buffer> {
 	if (name.startsWith("/pyodide/"))
 		return pyodideFile(name.slice("/pyodide/".length));
-	// For trying this repo's own Binder environment by hand. See docs/runtimes.md.
+	// For trying this repo's own Binder environment by hand. See binder/README.md.
 	if (name === "/binder.html")
 		return readFile(path.join(root, "test/binder.html"));
 	return readFile(

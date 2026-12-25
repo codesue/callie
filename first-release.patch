@@ -1,90 +1,89 @@
 diff --git a/README.md b/README.md
-index 7cd5516..7f4713d 100644
+index efcb0ff..9e82ebf 100644
 --- a/README.md
 +++ b/README.md
-@@ -14,14 +14,7 @@ You can try a demo on the [project page](https://codesue.github.io/callie/).
+@@ -16,24 +16,7 @@ With Callie, we stay on the page. Press Run, change a number, and run it again.
  
- ## Install
+ ### Make a page
  
--Callie isn't on npm yet. For now, build it from this repo with Node 24 or later:
+-Callie isn't on npm yet. For now, build it from this repo with Node 22.18 or later:
 -
 -```sh
+-git clone https://github.com/codesue/callie.git
+-cd callie
 -npm ci
 -npm run build
 -```
 -
--Copy the `dist/` folder next to your page as `callie/`. Keep its files together, because `callie.js` loads the others when it needs them. Here's a whole page to start from:
-+Load Callie from a CDN. Here's a whole page to start from:
+-Make a folder for your page, and copy Callie's `dist/` folder into it as `callie/`:
+-
+-```sh
+-mkdir ../moons
+-cp -R dist ../moons/callie
+-cd ../moons
+-```
+-
+-Save this page there, as `index.html`:
++Save this page as `index.html`, in a folder of its own:
  
  ```html
  <!DOCTYPE html>
-@@ -29,7 +22,7 @@ Copy the `dist/` folder next to your page as `callie/`. Keep its files together,
+@@ -41,7 +24,7 @@ Save this page there, as `index.html`:
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width">
  <title>Moons</title>
 -<script type="module" src="callie/callie.js"></script>
-+<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
++<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
  
  <callie-py>
    days = 16.689
-@@ -37,22 +30,22 @@ Copy the `dist/` folder next to your page as `callie/`. Keep its files together,
+@@ -49,7 +32,7 @@ Save this page there, as `index.html`:
  </callie-py>
  ```
  
--Browsers don't load scripts like this one on a page you open as a file, so you'd see only the code. Start a server in the page's folder, then open <http://localhost:8000>:
-+Use the whole address, because the rest of Callie loads from the same folder.
-+
-+To see the page on your computer, start a server in its folder, then open <http://localhost:8000>:
+-Then start a server in the same folder, because browsers don't run a page like this one when it's open as a file:
++Then start a server in that folder, because browsers don't run a page like this one when it's open as a file:
  
  ```sh
  python3 -m http.server
- ```
+@@ -57,18 +40,14 @@ python3 -m http.server
  
--Once a version is out, you can load it from a CDN instead, or install it with `npm install @codesue/callie` and import it. Use the whole CDN address, because the rest of Callie loads from the same folder:
+ Open <http://localhost:8000> and press Run. The first time, Python takes a few seconds to download. Then the block says `Callisto goes around 22 times a year`.
+ 
+-Once a version is out, you can load Callie from a CDN instead of copying it:
 -
 -```html
--<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
+-<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
 -```
-+If your site has a build step, install Callie with `npm install @codesue/callie`, then import it:
++To serve Callie yourself instead, copy the npm package's `dist/` folder to your site and load `callie.js` from there. Keep its files together, because `callie.js` loads the others when it needs them.
  
- ```js
- import "@codesue/callie";
+ ### Install with npm
+ 
+-If your site has a build step, install Callie in its folder. Until Callie is on npm, use the path to the copy you built:
++If your site has a build step, install Callie in its folder:
+ 
+ ```sh
+-npm install ../callie
++npm install @codesue/callie
  ```
  
-+To serve the files yourself, copy the package's `dist/` folder to your site and keep its files together.
-+
- Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, Firefox, and WebKit.
- 
- ## Usage
-diff --git a/docs/writing.md b/docs/writing.md
-index 050138b..ba223eb 100644
---- a/docs/writing.md
-+++ b/docs/writing.md
-@@ -59,9 +59,7 @@ unified()
- 
- ## Get the command
- 
--The rest of this guide uses the `callie` command, which comes with Callie.
--
--Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie). Then run `npm install` in your site's folder with the path to your copy, such as `npm install ../callie`.
-+The rest of this guide uses the `callie` command, which comes with Callie. `npx` downloads it the first time. To keep the same version every time, run `npm install --save-dev @codesue/callie`.
- 
- ## Start from a notebook
- 
+ Then import it in a script that runs on the page. In Astro, [the integration](docs/markdown.md#in-astro) does that for you.
 diff --git a/site/index.md b/site/index.md
-index fb06e8e..db6e8ed 100644
+index ad08e7b..a24dea3 100644
 --- a/site/index.md
 +++ b/site/index.md
-@@ -39,7 +39,11 @@ Change a number and press Run. Then pick a look, an accent, and a theme.
+@@ -58,7 +58,13 @@ Already have it in Jupyter? The `callie` command turns a notebook into a post, a
  
  ## Install
  
 -Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie) and put its `dist/` folder on your site as `callie/`.
++Load Callie from a CDN:
++
 +```html
-+<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
++<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
 +```
 +
-+That's all a page needs. If your site has a build step, install `@codesue/callie` from npm and import it.
++If your site has a build step, install `@codesue/callie` from npm and import it instead.
  
  <ul class="guides">
  <li><a href="https://github.com/codesue/callie#usage">Usage</a><span>Write a block, save its output, or share variables between blocks.</span></li>

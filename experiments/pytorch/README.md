@@ -6,17 +6,19 @@ The experiment isn't in Callie's npm package, and it will stop working one day. 
 
 ## Try it
 
-You need Node 24 or later, and Python for its small web server.
+You need Node 22.18 or later, and Python for its small web server.
 
 1. Build Callie, then download the PyTorch build. The script checks that it got the right file.
 
    ```sh
+   git clone https://github.com/codesue/callie.git
+   cd callie
    npm ci
    npm run build
    node experiments/pytorch/get-wheel.ts
    ```
 
-2. Start a server in the repo's folder:
+2. Start a server in the same folder:
 
    ```sh
    python3 -m http.server
@@ -24,7 +26,9 @@ You need Node 24 or later, and Python for its small web server.
 
 3. Open <http://localhost:8000/experiments/pytorch/> and press Run.
 
-The first Run takes about 22 seconds on a fast connection. The output is `distance ∝ days to the power 0.666`. Kepler's third law says two thirds, and PyTorch learned it from four of Jupiter's moons. After that, the same code takes less than half a second.
+The output is `distance ∝ days to the power 0.666`. Kepler's third law says two thirds, and PyTorch learned it from four of Jupiter's moons.
+
+On a fast connection, the first Run took 15 seconds. The next one took 0.3 seconds.
 
 ## How it works
 
@@ -56,15 +60,15 @@ These also ran without an error: an LSTM, a transformer layer, `torch.linalg.sol
 | No data loader workers | `num_workers=1` raises `ModuleNotFoundError: No module named '_multiprocessing'`. Leave it at 0. |
 | Memory | A 1 GB tensor fits, and a 3 GB one raises `RuntimeError` |
 
-PyTorch is also much slower here. I timed both on the same computer, with regular PyTorch held to one thread:
+PyTorch is also much slower here. I ran [`timing.py`](timing.py) both ways on the same computer, with regular PyTorch held to one thread:
 
 | What I timed | Regular | In Chromium | Times slower |
 | --- | --- | --- | --- |
-| Multiplying two 512 × 512 matrices | 1.9 ms | 95 ms | 49 |
-| One training step of a small network, with a batch of 64 | 0.8 ms | 30 ms | 38 |
-| A convolution over eight 64 × 64 images | 1.8 ms | 11 ms | 6 |
+| Multiplying two 512 × 512 matrices | 1.6 ms | 70 ms | 44 |
+| One training step of a small network, with a batch of 64 | 0.18 ms | 2.9 ms | 16 |
+| A convolution over eight 64 × 64 images | 0.83 ms | 7.3 ms | 9 |
 
-The build leaves out MKL and the other math libraries that regular PyTorch uses on a processor.
+These are the middle of three runs. The build leaves out MKL and the other math libraries that regular PyTorch uses on a processor.
 
 ## When it will break
 
@@ -84,7 +88,7 @@ The same steps work on Pyodide 314.0.8. Somebody has to rebuild the wheel for ea
 ## Why it isn't part of Callie
 
 - I can't promise that it keeps working, because I don't make the build.
-- 47 MB is a lot to ask of a reader, and a small network trains 38 times slower than it would outside the browser.
+- 47 MB is a lot to ask of a reader, and a small network trains 16 times slower than it would outside the browser.
 - Callie already loads wheels by address, so there's nothing to add.
 
 ## Before you try a newer build

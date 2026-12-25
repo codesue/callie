@@ -22,7 +22,9 @@ Callie uses [Pyodide](https://pyodide.org) 314.0.8, which is Python 3.14.2 compi
 
 ### What the code can reach
 
-Python here can do what a script on your page can do. It can ask your own site for pages with the reader's cookies, and other sites for data if they allow it. Readers can see the code they run, but they might paste in code from somewhere else. If your site has accounts, put runnable pages on a separate address that doesn't share its cookies.
+Python here can do what a script on your page can do, except change the page itself. It can ask your own site for pages with the reader's cookies, and other sites for data if they allow it. It can also read what your site keeps in the browser's databases.
+
+The code might not be yours. Readers can paste in some from somewhere else, and a package can run code of its own. If your site has accounts, put runnable pages on a separate address that doesn't share its cookies.
 
 ### Packages
 
@@ -41,9 +43,24 @@ These work:
 
 Callie installs only what you list and what those packages need. When a package can't run in a browser, the block says so instead of failing at the import.
 
+For a package from PyPI, name its version, such as `packages="emoji==2.14.1"`. Otherwise readers get the newest one, and your page can change without you. Packages that come with Pyodide have one version each, so they don't need that.
+
+### Data files
+
+The code can't open files on your computer or your reader's. Put the file on your site, and load it by its whole address with `open_url`:
+
+```python
+import pandas as pd
+from pyodide.http import open_url
+
+moons = pd.read_csv(open_url("https://www.example.com/moons.csv"))
+```
+
+If the file is on another site, that site has to allow it with a CORS header. An address given straight to `pd.read_csv` fails, because Python in a browser can't open its own connections. A few rows of data can go in the code itself.
+
 ### PyTorch
 
-PyTorch has no official build for browsers, so run it [on a server](#on-a-server). This repo's [Binder environment](#this-repos-binder-environment) has it.
+PyTorch has no official build for browsers, so run it [on a server](#on-a-server). This repo's [Binder environment](../binder/README.md) has it.
 
 I also got an unofficial build to train a small model in a browser. [The write-up](../experiments/pytorch/README.md) says how, and where it stops.
 
@@ -130,23 +147,3 @@ This server runs any code that it gets. Put it behind a login, and don't use a m
 Use a tag or a commit for `REF`, so the environment doesn't change after you publish. If you leave it out, Binder uses the default branch. For a GitLab repo, start with `gl/` and write the slash in its name as `%2F`. For another BinderHub, add `binder-url`.
 
 The first start after a change builds the environment, which takes minutes. After that, starts are faster: `binder-examples/requirements` on mybinder.org, which was already built, took 24 seconds from Run to output. Servers have at least 1 GB of memory and at most 2 GB, and stop after about 10 minutes without use.
-
-### This repo's Binder environment
-
-[`binder/`](../binder/) has regular CPU PyTorch 2.16.0, NumPy, and Matplotlib on Python 3.13. In my tests, a small training run and a figure used at most 381 MB of memory.
-
-On mybinder.org, the first run took 4 minutes, and 3 of them were the build. Running the block again took about a second. To try it:
-
-1. Start the development server:
-
-   ```sh
-   npm run dev
-   ```
-
-2. Open <http://localhost:4173/binder.html>.
-3. Press Run, then agree. After 15 minutes, Callie gives up waiting, but Binder keeps building, so press Run again.
-4. Check that the output says `2.16.0+cpu` and shows a loss near zero.
-
-## Add another runtime
-
-A runtime is a class with one `run` method, which [`src/runtimes/types.ts`](../src/runtimes/types.ts) describes. It gets the code, reports text, figures, and errors as they happen, and says how the run ended. Both of Callie's runtimes run the code with [`src/python/runner.py`](../src/python/runner.py), so the output looks the same in both.

@@ -39,7 +39,9 @@ If you have an `io-repl:not(:defined)` rule that hides the element while it load
 | `--input-font-family`, `--input-font-size` | `--callie-font-code`, `--callie-text-code` |
 | `--button-background-color`, `--button-text-color` | `--callie-run-background`, `--callie-run-ink` |
 | `--button-font-family` | `--callie-font-body` |
-| `--button-padding`, `--button-margin` | `--callie-space`, or `::part(button)` |
+| `--output-background-color`, `--output-text-color` | `--callie-output-background`, `--callie-output-ink` |
+| `--output-font-size` | `--callie-text-output` |
+| Any other property | `::part()`, with your own CSS |
 | `::part(input-container)` | `::part(code)` |
 | `::part(label)` | `::part(about)` |
 | `::part(button)`, `::part(input)`, `::part(output)` | The same names |

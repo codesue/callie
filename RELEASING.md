@@ -21,7 +21,7 @@ For 0.1.0 only, take out the text that says Callie isn't on npm. Do it after you
 ```sh
 git apply first-release.patch
 git rm --quiet first-release.patch
-git add README.md docs/writing.md site/index.md
+git add README.md site/index.md
 ```
 
 ## After the first release

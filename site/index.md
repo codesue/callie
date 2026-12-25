@@ -62,7 +62,8 @@ Callie isn't on npm yet. For now, build it from [the repo](https://github.com/co
 
 <ul class="guides">
 <li><a href="https://github.com/codesue/callie#usage">Usage</a><span>Write a block, save its output, or share variables between blocks.</span></li>
-<li><a href="https://github.com/codesue/callie/blob/main/docs/writing.md">Writing</a><span>Use Markdown, start from a notebook, or keep output up to date.</span></li>
+<li><a href="https://github.com/codesue/callie/blob/main/docs/markdown.md">Markdown</a><span>Set up Astro or remark, then use plain code blocks.</span></li>
+<li><a href="https://github.com/codesue/callie/blob/main/docs/command.md">The callie command</a><span>Save output, or start from a notebook.</span></li>
 <li><a href="https://github.com/codesue/callie/blob/main/docs/theming.md">Theming</a><span>Change a color or two, or start from scratch.</span></li>
-<li><a href="https://github.com/codesue/callie/blob/main/docs/runtimes.md">Runtimes</a><span>Add packages, or run the code on a Jupyter or Binder server.</span></li>
+<li><a href="https://github.com/codesue/callie/blob/main/docs/runtimes.md">Runtimes</a><span>Add packages, load data, or run the code on a Jupyter or Binder server.</span></li>
 </ul>

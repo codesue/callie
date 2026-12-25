@@ -174,6 +174,13 @@ try {
 		const readme = await readFile(path.join(root, "README.md"), "utf8");
 		const address = readme.match(/https:\/\/cdn[^"]*callie\.js/)?.[0] ?? "";
 		const folder = address.replace("dist/callie.js", "");
+		// A release's README has to load that release.
+		if (!version.includes("-"))
+			check(
+				"The version in the README's address",
+				address.match(/@([\d.]+)\//)?.[1],
+				version,
+			);
 		const tab = await browser.newPage();
 		const loaded: string[] = [];
 		await tab.route(`${folder}**`, async (route) => {

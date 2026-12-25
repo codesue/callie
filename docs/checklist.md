@@ -8,8 +8,8 @@ The tests can't use a real phone, Safari, or a screen reader. Check these by han
 - [ ] Press Run. The download shows how far along it is, then the output appears.
 - [ ] Tap the code and change a number. The page doesn't zoom in, and the keyboard doesn't cover the line you're on.
 - [ ] Press Run, then Reset. Your change goes away.
-- [ ] Open the figure example and switch the phone to dark mode. The saved figure turns dark too.
-- [ ] Run that example, then switch back. The figure stays readable, and the Run line offers to redraw it.
+- [ ] Run the figure example, then switch the phone to dark mode. The figure stays readable, and the Run line offers to redraw it.
+- [ ] Scroll to Steps and press Run both. The answers show up under the second block.
 
 ## Android phone, 2 minutes
 

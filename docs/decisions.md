@@ -96,6 +96,7 @@ The other way needs no change to Bartleby. A project runs its own script before 
 ### Saving output
 
 - **`callie save` opens the page in a real browser and runs its blocks there.** So the output is what a reader would get, from the same Python and in the page's own colors. The other way is to run the code with the Python on your computer, which has other versions.
+- **It's a command, not a part of the plugin.** To run blocks in every build, an author puts it in front of their own build command. If the plugin did it, every build would need a browser, even one that changes a typo.
 - **Playwright isn't installed with Callie.** Most people who add Callie to a page won't use the command, and Playwright is big. The command says how to get it.
 - **The command stays inside your project.** It writes figures only under the folder you're in, the file's own folder, or the ones you name with `--root` and `--figures`. Its server doesn't send hidden files, such as `.env`, because the code in a page can read whatever it serves.
 - **What's saved is ordinary HTML or Markdown in the author's file.** It can be read, changed, and compared like the rest of the post. The other way is a separate file of outputs, which the page would need JavaScript to show.
@@ -123,13 +124,14 @@ The other way needs no change to Bartleby. A project runs its own script before 
 ### How it's built
 
 - **The worker is inside `callie-pyodide.js` and starts from a `blob:` address.** Browsers don't start workers from another origin, so a separate file would break loading from a CDN. The cost is that a content security policy needs `worker-src blob:`.
-- **A plain text field comes first, and CodeMirror loads when someone starts editing.** It's 124 KB gzipped, so readers who only press Run never download it. On touch screens the plain field stays, because it works better with phone keyboards.
+- **A plain text field comes first, and CodeMirror loads when someone starts editing.** It's 125 KB gzipped, so readers who only press Run never download it. On touch screens the plain field stays, because it works better with phone keyboards.
 - **Setting `--callie-accent` changes the tint of the Run line too.** It used to take two properties. `--callie-accent-soft` still sets the tint by itself.
 - **Highlighting before that is a small tokenizer in `src/highlight.ts`.** It knows comments, strings, numbers, keywords, and names after `def` and `class`, and not much else. A real parser would use up the 15 KB.
 - **Settings for the whole page are `<meta name="callie-...">` tags.** A script that sets them would have to run before Callie, and `<meta>` doesn't.
 - **Callie speaks Jupyter's protocol itself.** The official client is much bigger than all of Callie. The cost is keeping up when the protocol changes.
 - **The default look has copies of Bartleby's values, not a link to its file.** So a block looks right on any page. A test fails when Bartleby's values change, and `npm run generate` updates them.
 - **A server's token goes in the address of its WebSocket.** Browsers can't add a header to one, and Jupyter has no other way. So the token can show up in the reader's own console if that connection fails, and in the server's log.
+- **The docs load Callie from the CDN at an exact version.** `@0.1` would bring fixes by itself, but it could also change a page that nobody touched. `test:packed` fails if a release's README has the wrong one.
 - **The package has only the types that people can import.** A test uses each one in a new TypeScript project.
 - **Pyodide loads from jsDelivr at an exact version.** Updating it is a release of Callie, so a page never changes on its own.
 
@@ -138,6 +140,7 @@ The other way needs no change to Bartleby. A project runs its own script before 
 - **PyTorch runs on a server. In the browser, it's an experiment in `experiments/pytorch/` that doesn't ship.** Suzen decided this before 0.1.0. The browser build is one person's unofficial work, and it stops working when Callie moves to Pyodide 315. We can add it later, but taking it away would break pages. It used to be in the guide and the project page's demo.
 - **There's no separate package for the experiment.** Callie never contained PyTorch, so a package wouldn't make anything smaller.
 - **CI doesn't run the experiment's test.** A build that Callie doesn't ship shouldn't hold up a release. The cost is that nobody hears when it breaks.
+- **The numbers in the write-up come from `timing.py`.** The first ones came from code that nobody saved, so nobody could check them.
 - **Callie doesn't have a `torch` shortcut.** Authors list a wheel's address, which makes the version and the host plain to see. The other way is to know the word `torch` and host the wheel for everyone.
 
 ### The project page
@@ -149,6 +152,11 @@ The other way needs no change to Bartleby. A project runs its own script before 
 - **The demo shows the HTML for what you pick, and a test runs it on an empty page.** It has to look and run the same there.
 - **That HTML is always in view, with no Copy button.** The demo is for trying Callie, so seeing the block and its HTML together matters more than copying. Its edges line up with the controls and the block. A tab was a close second.
 - **The demo and the Markdown example are in `scripts/widgets/`, as on Bartleby's page.** In `site/index.md`, markdownlint reads their Python comments as headings.
+
+### The guides
+
+- **Each guide has one job.** The writing guide covered Markdown and the command, so now each has a guide of its own. How to install Callie is only in the README, and the guides link to it.
+- **A test checks the docs' sizes, versions, and links.** It also checks that `first-release.patch` still applies.
 
 ### Working on the project
 

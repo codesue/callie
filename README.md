@@ -8,20 +8,32 @@ With Callie, we stay on the page. Press Run, change a number, and run it again. 
 
 ![A loop over Jupiter's moons, with a copy icon in its corner, a plum line that says Run under it, and its output](docs/images/block.png)
 
-- The code runs in the reader's browser, so they have nothing to install and you have no server to set up. If you'd rather use one, a block can run on Jupyter or Binder, and it asks before any code leaves the browser.
-- Callie's script is 13 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
-- Blocks are ordinary HTML first, so a post still reads well without JavaScript.
+- The code runs in your reader's browser, so there's nothing to install and no server to set up. For code that a browser can't run, there's Jupyter and Binder. A block asks before it sends any code to them.
+- Callie's script is 14 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
+- The code and its saved output are ordinary HTML, so they're there without JavaScript.
 
 ## Install
 
-Callie isn't on npm yet. For now, build it from this repo with Node 24 or later:
+### Make a page
+
+Callie isn't on npm yet. For now, build it from this repo with Node 22.18 or later:
 
 ```sh
+git clone https://github.com/codesue/callie.git
+cd callie
 npm ci
 npm run build
 ```
 
-Copy the `dist/` folder next to your page as `callie/`. Keep its files together, because `callie.js` loads the others when it needs them. Here's a whole page to start from:
+Make a folder for your page, and copy Callie's `dist/` folder into it as `callie/`:
+
+```sh
+mkdir ../moons
+cp -R dist ../moons/callie
+cd ../moons
+```
+
+Save this page there, as `index.html`:
 
 ```html
 <!DOCTYPE html>
@@ -37,23 +49,38 @@ Copy the `dist/` folder next to your page as `callie/`. Keep its files together,
 </callie-py>
 ```
 
-Browsers don't load scripts like this one on a page you open as a file, so you'd see only the code. Start a server in the page's folder, then open <http://localhost:8000>:
+Then start a server in the same folder, because browsers don't run a page like this one when it's open as a file:
 
 ```sh
 python3 -m http.server
 ```
 
-Once a version is out, you can load it from a CDN instead, or install it with `npm install @codesue/callie` and import it. Use the whole CDN address, because the rest of Callie loads from the same folder:
+Open <http://localhost:8000> and press Run. The first time, Python takes a few seconds to download. Then the block says `Callisto goes around 22 times a year`.
+
+Once a version is out, you can load Callie from a CDN instead of copying it:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1/dist/callie.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
 ```
+
+### Install with npm
+
+If your site has a build step, install Callie in its folder. Until Callie is on npm, use the path to the copy you built:
+
+```sh
+npm install ../callie
+```
+
+Then import it in a script that runs on the page. In Astro, [the integration](docs/markdown.md#in-astro) does that for you.
 
 ```js
 import "@codesue/callie";
 ```
 
-Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, Firefox, and WebKit.
+### Before you publish
+
+- Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, Firefox, and WebKit.
+- Python in a block can do what a script on your page can. If your site has accounts, read [what the code can reach](docs/runtimes.md#what-the-code-can-reach) first.
 
 ## Usage
 
@@ -70,11 +97,22 @@ Put your code in a tag, and list the packages it needs:
 
 Indent the code to match your HTML. Callie takes that indentation back out. HTML reads a `<` right before a letter as a tag, so write that one as `&lt;`.
 
-A block shows what the code prints, the value of its last line, Matplotlib figures, and errors. `display()` shows a value sooner. Figures match the block's colors, in light and dark. Shift+Enter runs it too, and Stop works even on an infinite loop.
+A block shows what the code prints, the value of its last line, Matplotlib figures, and errors. To show a value from any other line, use `print()` or `display()`. Figures match the block's colors, in light and dark.
+
+Readers can change any of the code, then press Run or Shift+Enter. Stop works even on an infinite loop, and Reset puts your code back. To let readers run the code but not change it, add `readonly`.
+
+Before Callie loads, or without JavaScript, code in a plain tag runs together on one line. To keep its lines, put it in a `<pre><code>`:
+
+```html
+<callie-py>
+  <pre><code>days = 16.689
+365 / days</code></pre>
+</callie-py>
+```
 
 ### In Markdown
 
-With Callie's plugin for Astro or remark, add `run` to a code block. The [writing guide](docs/writing.md#mark-code-blocks-to-run) has the setup.
+With Callie's plugin for Astro or remark, add `run` to a code block:
 
 ````markdown
 ```python run packages=numpy
@@ -83,33 +121,19 @@ np.sqrt(16.689)
 ```
 ````
 
-Anywhere else, put the code block in a tag, with a blank line above and below it:
-
-````markdown
-<callie-py>
-
-```python
-365 / 16.689
-```
-
-</callie-py>
-````
-
-Markdown turns that into `<pre><code>`, which keeps its line breaks before Callie loads, or without JavaScript. In HTML, you can write those tags yourself to get the same thing.
+[Write blocks in Markdown](docs/markdown.md) has the setup, and says what to do without a plugin.
 
 ### Save the output
 
-Readers see saved output before they run anything, and without JavaScript. One command runs your blocks and writes it into the file, HTML or Markdown:
+Readers see saved output before they run anything, and without JavaScript. One command runs the blocks in an HTML or Markdown file, and writes what they show into it:
 
 ```sh
-npx @codesue/callie save moons.html
+npx @codesue/callie save index.html
 ```
 
-With `--check`, it changes nothing, and fails if any output is out of date. The [writing guide](docs/writing.md) has the details.
+It needs a browser to run them in, so [get the command](docs/command.md#get-the-command) first. It can also [run each time you build your site](docs/command.md#save-output-when-you-build), or turn [a Jupyter notebook](docs/command.md#start-from-a-notebook) into a post.
 
-To start from a Jupyter notebook, run `npx @codesue/callie import moons.ipynb`. It writes `moons.md`, with the notebook's outputs saved.
-
-You can also write saved output yourself. Text goes in a `<pre>`:
+You can write saved output yourself, too. Text goes in a `<pre>`:
 
 ```html
 <callie-py>
@@ -161,9 +185,10 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 
 ### Guides
 
-- [Writing](docs/writing.md): use plain code blocks in Markdown or Astro, start from a notebook, and keep saved output up to date.
+- [Write blocks in Markdown](docs/markdown.md): use plain code blocks in Astro, or with remark.
+- [The callie command](docs/command.md): save output and keep it up to date, or start from a notebook.
 - [Theming](docs/theming.md): change a color or two, or start from scratch.
-- [Runtimes](docs/runtimes.md): add packages, or run the code on a Jupyter or Binder server.
+- [Runtimes](docs/runtimes.md): add packages, load data, or run the code on a Jupyter or Binder server.
 - [Moving from io-repl](docs/moving-from-io-repl.md): what to rename, if you used Callie's predecessor.
 - [Decisions](docs/decisions.md): why it works the way it does.
 
