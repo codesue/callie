@@ -9,7 +9,7 @@ You can try a demo on the [project page](https://codesue.github.io/callie/).
 ![A loop over Jupiter's moons, with a copy icon in its corner, a teal line that says Run under it, and its saved output](docs/images/block.png)
 
 - The code runs in the reader's browser, so they have nothing to install and you have no server to set up. If you'd rather use one, a block can run on Jupyter or Binder, and it asks before any code leaves the browser.
-- Callie's script is 11 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
+- Callie's script is 12 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
 - Blocks are ordinary HTML first, so a post still reads well without JavaScript.
 
 ## Install
@@ -54,7 +54,7 @@ Put your code in a tag, and list the packages it needs:
 
 Indent the code to match your HTML. Callie takes that indentation back out. HTML reads a `<` right before a letter as a tag, so write that one as `&lt;`.
 
-A block shows what the code prints, the value of its last line, Matplotlib figures, and errors. Shift+Enter runs it too, and Stop works even on an infinite loop.
+A block shows what the code prints, the value of its last line, Matplotlib figures, and errors. Figures match the block's colors, in light and dark. Shift+Enter runs it too, and Stop works even on an infinite loop.
 
 ### In Markdown
 
@@ -83,7 +83,16 @@ Add the output you expect, and readers see it before they run anything. Text goe
 </callie-py>
 ```
 
-A figure goes in an `<img slot="output">`. Its `alt` text also describes the figure that the code draws.
+A figure goes in an `<img slot="output">`. Its `alt` text also describes the figure that the code draws. To save one version for light pages and one for dark, use a `<picture>`:
+
+```html
+<picture slot="output">
+  <source srcset="moons-dark.png" media="(prefers-color-scheme: dark)">
+  <img src="moons.png" alt="Four waves, one for each moon">
+</picture>
+```
+
+The block shows the version that goes with its own theme, even when the page has a theme switch.
 
 ### Share variables
 

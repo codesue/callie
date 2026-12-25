@@ -21,6 +21,7 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 ## Where things are
 
 - `src/element.ts` is the block: its controls, sessions, and messages. `src/output.ts` shows what a run produces.
+- `src/colors.ts` reads a block's colors for its figures.
 - `src/runtimes/types.ts` is the interface between a block and whatever runs its Python. `pyodide.ts` and `jupyter.ts` implement it.
 - `src/python/runner.py` runs a reader's code in both. It's plain Python with no dependencies.
 - `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.

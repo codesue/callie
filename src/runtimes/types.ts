@@ -12,6 +12,9 @@ export interface RunRequest {
 	packages: string[];
 	/** Whether to ask values for their HTML. */
 	rich: boolean;
+	/** The colors figures are drawn in, and for, such as #1f1e1c. */
+	ink: string;
+	paper: string;
 }
 
 export type RunEvent =
@@ -30,8 +33,17 @@ export type RunEvent =
 	/** The run printed more than Callie shows. */
 	| { kind: "cut"; limit: number }
 	| { kind: "value"; text: string; html?: string }
-	/** A PNG in base64, with the size to show it at. */
-	| { kind: "figure"; data: string; width: number; height: number }
+	/**
+	 * A PNG in base64, with the size to show it at. A clear one is drawn in the
+	 * request's ink, with no background. Otherwise the code picked its colors.
+	 */
+	| {
+			kind: "figure";
+			data: string;
+			width: number;
+			height: number;
+			clear: boolean;
+	  }
 	/** The reader's code raised an error. */
 	| {
 			kind: "error";

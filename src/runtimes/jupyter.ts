@@ -245,7 +245,7 @@ export class JupyterRuntime implements Runtime {
 
 	async #execute(
 		kernel: Kernel,
-		{ code, filename, session, rich }: RunRequest,
+		{ code, filename, session, rich, ink, paper }: RunRequest,
 		onEvent: OnEvent,
 	): Promise<void> {
 		const args = [
@@ -253,6 +253,8 @@ export class JupyterRuntime implements Runtime {
 			quote(filename),
 			session === undefined ? "None" : quote(session),
 			rich ? "True" : "False",
+			quote(ink),
+			quote(paper),
 		];
 		// Two steps, because Jupyter can only interrupt a loop in code that doesn't await.
 		const waiting = await kernel.execute(

@@ -71,11 +71,14 @@ plt.figure(figsize=(7, 3.5))
 for name, (days, distance, color) in moons.items():
     swing = distance * np.sin(2 * np.pi * nights / days)
     plt.plot(nights, swing, color=color, label=name)
-plt.axhspan(-1, 1, color="black")  # Jupiter
+plt.axhspan(-1, 1, color="gray")  # Jupiter
 plt.xlabel("Night")
 plt.ylabel("Jupiter radii")
 plt.legend(ncols=4, loc="lower center", bbox_to_anchor=(0.5, 1))</code></pre>
-<img slot="output" src="images/galileo.png" width="621" height="365" alt="Four waves over 20 nights, one for each moon, all crossing Jupiter in the middle. Io swings six radii out and is back in under two days. Callisto swings 26 radii out and takes almost 17.">
+<picture slot="output">
+<source srcset="images/galileo-dark.png" media="(prefers-color-scheme: dark)">
+<img src="images/galileo.png" width="621" height="365" alt="Four waves over 20 nights, one for each moon, all crossing Jupiter in the middle. Io swings six radii out and is back in under two days. Callisto swings 26 radii out and takes almost 17.">
+</picture>
 </callie-py>
 <callie-py label="Learning Kepler's third law" id="example-pytorch" packages="wheels/torch-2.13.0+pyodide314.0.2.r7-cp314-cp314-pyemscripten_2026_0_wasm32.whl">
 <pre><code>import torch

@@ -373,8 +373,12 @@ button:hover {
 }
 
 .output img,
-::slotted(img) {
+::slotted(:is(img, picture)) {
 	border-radius: var(--callie-radius-figure, var(--bartleby-radius-sm));
+}
+
+::slotted(picture) {
+	overflow: clip;
 }
 
 .stderr,

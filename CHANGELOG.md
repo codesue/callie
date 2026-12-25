@@ -12,7 +12,8 @@ The first version of Callie, the successor to io-repl.
 - The code and its saved output are ordinary HTML, so they're there without JavaScript.
 - Python runs in the reader's browser with Pyodide 314.0.8. It downloads on the first Run, and shows how far along it is.
 - Blocks can use Pyodide's packages, packages from PyPI that work in a browser, and wheels by address. A block says so when a package can't run there.
-- Matplotlib figures show with the author's description, and tracebacks show only the reader's own code.
+- Matplotlib figures show with the author's description, in the block's own colors. An author can save a light and a dark version.
+- Tracebacks show only the reader's own code.
 - Blocks with the same `session` share variables, and say so.
 - `jupyter-url` and `binder` run a block on a Jupyter or Binder server. The block says where, and asks before it sends any code.
 - PyTorch works in the browser as an experiment, with an unofficial build.

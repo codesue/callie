@@ -180,6 +180,13 @@ button,
 .output {
 	max-block-size: var(--callie-output-max-height, 30rem);
 	overflow: auto;
+	/* Nothing fades. This tells element.ts that the theme changed. */
+	transition: color 1ms !important;
+}
+
+/* A figure drawn for the other theme, on the color it was drawn for. */
+.on-paper {
+	background: var(--_paper);
 }
 
 .output pre {
@@ -189,7 +196,7 @@ button,
 
 .output img,
 .output iframe,
-::slotted(img) {
+::slotted(:is(img, picture)) {
 	display: block;
 	max-inline-size: 100%;
 	block-size: auto;
@@ -256,6 +263,12 @@ button,
 
 	.output {
 		max-block-size: none;
+	}
+
+	/* A figure from a dark page has light text. */
+	.output img {
+		background: var(--_paper);
+		print-color-adjust: exact;
 	}
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: hidden parts, reduced motion, and print must win over any look */

@@ -41,6 +41,15 @@ Suzen was away for these.
 - **Code can start right after its tag, with the rest indented to match the HTML.** Callie removes that indentation when Python would reject it. `def f():` with one indented line under it could mean either thing, so it stays as it is.
 - **Saved output is a child with `slot="output"`.** It's ordinary HTML, so it shows without JavaScript. The other way is an attribute, which wouldn't.
 
+### Figures
+
+- **Figures are drawn in the block's ink, on a clear background.** Callie changes Matplotlib's settings before the code runs, so the code can still change them. The other way is to invert the picture afterward, which would change the data's colors too.
+- **Once the code picks a background, the figure is Matplotlib's own.** Mixing the two put light text on a white figure. A test draws 40 figures both ways and compares every pixel.
+- **The colors of the data stay Matplotlib's, even on dark.** So a figure's blue is the blue its author saw. The other way is a brighter set for dark pages.
+- **After a theme change, a figure stays on the color it was drawn for, and the Run line offers to redraw it.** Drawing both versions in every run would switch by itself, but Python would have to draw each figure twice.
+- **Matplotlib's settings last as long as a session does.** One block's `plt.style.use` used to change every later figure on the page.
+- **Light and dark versions of a saved figure go in a `<picture>`.** It's the web's own way, so it works without JavaScript. Callie then picks by the block's colors, because a page's theme switch doesn't change what `<picture>` sees.
+
 ### How it's built
 
 - **The worker is inside `callie-pyodide.js` and starts from a `blob:` address.** Browsers don't start workers from another origin, so a separate file would break loading from a CDN. The cost is that a content security policy needs `worker-src blob:`.

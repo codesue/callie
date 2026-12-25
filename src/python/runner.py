@@ -36,19 +36,101 @@ def show(*args, **kwargs):
 
 
 class _BackendFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
-    """Lets Matplotlib import our backend, which sends figures to the page."""
+    """Lets Matplotlib import our backend, which sends figures to the page.
+
+    It also gives Matplotlib the block's colors the moment it's imported, before
+    the code can pick its own.
+    """
 
     def __init__(self, runner):
         self.runner = runner
+        self.looking = False
 
     def find_spec(self, name, path=None, target=None):
         if name == BACKEND:
             return importlib.util.spec_from_loader(name, self)
-        return None
+        if name != "matplotlib" or self.looking:
+            return None
+        self.looking = True
+        try:
+            spec = importlib.util.find_spec(name)
+        finally:
+            self.looking = False
+        if spec is not None and spec.loader is not None:
+            load = spec.loader.exec_module
+
+            def load_and_color(module):
+                load(module)
+                self.runner.start_colors()
+
+            spec.loader.exec_module = load_and_color
+        return spec
 
     def exec_module(self, module):
         module.runner = self.runner
         exec(BACKEND_SOURCE, module.__dict__)
+
+
+class _Colors:
+    """Matplotlib settings that draw in a block's ink, on a clear background.
+
+    Each color is a little different from any that code would write, so the
+    figure can go back to Matplotlib's own if the code picks a background.
+    """
+
+    # White that's fully clear. The code's own "none" is clear black.
+    CLEAR = (1.0, 1.0, 1.0, 0.0)
+
+    def __init__(self, ink, paper):
+        self.ink = _rgb(ink)
+        self.paper = _rgb(paper)
+        # These are as faint on this paper as Matplotlib's own are on white.
+        grid, frame = self._faint(0.31), self._faint(0.2)
+        gray = 176 / 255
+        self.originals = {self.ink: (0,) * 3, grid: (gray,) * 3, frame: (0.8,) * 3}
+        self.settings = {
+            "figure.facecolor": self.CLEAR,
+            "axes.facecolor": self.CLEAR,
+            "legend.facecolor": self.paper,
+            "legend.edgecolor": frame,
+            "grid.color": grid,
+        }
+        for name in (
+            "text.color axes.edgecolor axes.labelcolor xtick.color ytick.color "
+            "patch.edgecolor boxplot.boxprops.color boxplot.capprops.color "
+            "boxplot.whiskerprops.color boxplot.flierprops.color "
+            "boxplot.flierprops.markeredgecolor"
+        ).split():
+            self.settings[name] = self.ink
+        for axis, share in (("x", 0.05), ("y", 0.1), ("z", 0.075)):
+            pane = self._faint(share)
+            self.settings[f"axes3d.{axis}axis.panecolor"] = (*pane, 0.5)
+            self.originals[pane] = (1 - share,) * 3
+
+    def _faint(self, share):
+        return tuple(
+            round(ink * share + paper * (1 - share), 4)
+            for ink, paper in zip(self.ink, self.paper)
+        )
+
+
+def _rgb(color):
+    """#1f1e1c as three numbers from 0 to 1."""
+    return tuple(round(int(color[i : i + 2], 16) / 255, 4) for i in (1, 3, 5))
+
+
+def _contrast(one, other):
+    """How much two colors stand out from each other, from 1 to 21."""
+
+    def light(color):
+        red, green, blue = (
+            part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4
+            for part in color[:3]
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+
+    dark, bright = sorted((light(one), light(other)))
+    return bright / dark
 
 
 # The module whose code is running. An asyncio task keeps the one it started in.
@@ -88,15 +170,24 @@ class Runner:
         self._written = 0
         self._current = None
         self._shown = []
+        self._session = None
+        self._colors = None
+        # Each session's Matplotlib settings, with the colors they started from.
+        self._settings = {}
         sys.meta_path.insert(0, _BackendFinder(self))
         os.environ["MPLBACKEND"] = f"module://{BACKEND}"
 
     # What the host calls.
 
-    def start(self, source, filename, session=None, rich=False):
-        """Runs `source`. Returns a coroutine to await only if the code uses top-level await."""
+    def start(self, source, filename, session=None, rich=False, ink=None, paper=None):
+        """Runs `source`. Returns a coroutine to await only if the code uses top-level await.
+
+        Figures are drawn in `ink`, to go on `paper`. Both are colors such as #1f1e1c.
+        """
         self._written = 0
         self._shown = []
+        self._session = session
+        self._colors = _Colors(ink, paper) if ink and paper else None
         self._files.add(filename)
         # Tracebacks read source lines from here. No mtime means it's never checked against a file.
         lines = [line + "\n" for line in source.split("\n")]
@@ -210,10 +301,13 @@ class Runner:
         self._current = module
         _module.set(module)
         self._close_figures()
+        if "matplotlib" in sys.modules:
+            self.start_colors()
 
         def undo():
             self.flush_text()
             self._close_figures()
+            self._keep_settings()
             if module not in self._sessions.values():
                 _cancel_tasks(module)
             _module.set(None)
@@ -222,6 +316,109 @@ class Runner:
                 sys.modules["__main__"] = main
 
         return undo
+
+    # Coloring figures.
+
+    def start_colors(self):
+        """Sets Matplotlib up for this run: as its session left it, or fresh."""
+        matplotlib = sys.modules["matplotlib"]
+        if not hasattr(matplotlib, "rc_file_defaults"):
+            return
+        matplotlib.rc_file_defaults()
+        settings, before = self._settings.get(self._session, ({}, None))
+        settings = dict(settings)
+        if self._colors:
+            for name, color in self._colors.settings.items():
+                # Whatever the code set itself stays.
+                if not before or settings.get(name) == before.settings[name]:
+                    settings[name] = color
+        for name, value in settings.items():
+            # A server can have an older Matplotlib, without some of these.
+            if name in matplotlib.rcParams:
+                matplotlib.rcParams[name] = value
+
+    def _keep_settings(self):
+        matplotlib = sys.modules.get("matplotlib")
+        if self._session is None or not hasattr(matplotlib, "rcParams"):
+            return
+        # The backend isn't a setting of the reader's, and reading it can load one.
+        names = [name for name in matplotlib.rcParams if name != "backend"]
+        settings = {name: matplotlib.rcParams[name] for name in names}
+        self._settings[self._session] = settings, self._colors
+
+    def _color(self, figure):
+        """Makes the last changes to a figure's colors. Returns whether its background is clear."""
+        colors = self._colors
+        if colors is None:
+            return False
+        if figure.get_facecolor() == colors.CLEAR and all(
+            axes.get_facecolor() in (colors.CLEAR, (0, 0, 0, 0)) for axes in figure.axes
+        ):
+            self._color_boxes(figure)
+            return True
+        self._uncolor(figure)
+        return False
+
+    def _color_boxes(self, figure):
+        """Keeps text readable in a box whose color the code picked, such as white."""
+        ink, white, black = self._colors.ink, (1, 1, 1), (0, 0, 0)
+        for text in figure.findobj(lambda artist: hasattr(artist, "get_bbox_patch")):
+            box = text.get_bbox_patch()
+            if box and box.get_facecolor()[3] > 0.5 and _is(text.get_color(), ink):
+                face = box.get_facecolor()
+                if _contrast(ink, face) < 4.5:
+                    text.set_color(max(white, black, key=lambda c: _contrast(c, face)))
+        # Matplotlib draws every table black on white, whatever the settings say.
+        for cell in figure.findobj(lambda artist: hasattr(artist, "auto_set_font_size")):
+            if hasattr(cell, "get_text") and _is(cell.get_facecolor(), white):
+                cell.set_facecolor("none")
+                if _is(cell.get_edgecolor(), black):
+                    cell.set_edgecolor(ink)
+
+    def _uncolor(self, figure):
+        """Draws the way Matplotlib would, because the code picked a background."""
+        matplotlib = sys.modules["matplotlib"]
+        # Axis ticks are made when they're first drawn, so make them all now.
+        figure.draw_without_rendering()
+
+        def original(color):
+            for ours, other in self._colors.originals.items():
+                if _is(color, ours):
+                    return (*other, *color[3:])
+            return None
+
+        parts = figure.findobj()
+        for part in list(parts):
+            # Matplotlib leaves these out of what it finds.
+            for name in ("arrow_patch", "_bbox_patch", "_text", "pane", "line"):
+                more = getattr(part, name, None)
+                parts += [more] if hasattr(more, "findobj") else []
+            grid = getattr(part, "_axinfo", {}).get("grid", {})
+            grid["color"] = original(grid.get("color", ())) or grid.get("color")
+        for part in parts:
+            for name in (
+                "color edgecolor facecolor markeredgecolor hatchcolor".split()
+            ):
+                get = getattr(part, f"get_{name}", None)
+                if get is None or not hasattr(part, f"set_{name}"):
+                    continue
+                color = get()
+                if getattr(color, "ndim", 1) == 2:
+                    color = color[0] if len(color) == 1 else ()
+                if original(color):
+                    getattr(part, f"set_{name}")(original(color))
+        # Hatching looks this up as it's drawn.
+        if _is(matplotlib.rcParams["patch.edgecolor"], self._colors.ink):
+            matplotlib.rcParams["patch.edgecolor"] = "black"
+        for part in (figure, *figure.axes):
+            if part.get_facecolor() == _Colors.CLEAR:
+                part.set_facecolor("white")
+        # A legend takes the axes' color, from the settings.
+        inside = matplotlib.rcParams["axes.facecolor"]
+        inside = "white" if inside == _Colors.CLEAR else inside
+        for legend in figure.findobj(lambda artist: hasattr(artist, "get_frame")):
+            if _is(legend.get_frame().get_facecolor(), self._colors.paper):
+                legend.get_frame().set_facecolor(inside)
 
     # Showing values and figures.
 
@@ -268,15 +465,20 @@ class Runner:
 
     def _send_figure(self, figure):
         self._shown.append(figure)
+        settings = sys.modules["matplotlib"].rcParams
+        edge = settings["patch.edgecolor"]
+        clear = self._color(figure)
         data = io.BytesIO()
         # Twice the figure's own resolution, so it's sharp on dense screens.
         figure.savefig(data, format="png", dpi=figure.dpi * 2, bbox_inches="tight")
+        settings["patch.edgecolor"] = edge
         png = data.getvalue()
         self.send(
             "figure",
             data=base64.b64encode(png).decode(),
             width=int.from_bytes(png[16:20], "big") // 2,
             height=int.from_bytes(png[20:24], "big") // 2,
+            clear=clear,
         )
 
     # Reporting errors.
@@ -393,6 +595,13 @@ def _ends_with_semicolon(source, statement):
     lines = source.split("\n")[statement.end_lineno - 1 :]
     first = lines[0].encode()[statement.end_col_offset :].decode()
     return first.lstrip().startswith(";")
+
+
+def _is(color, other):
+    """Whether two colors are the same, whatever their opacity."""
+    if color is None or isinstance(color, str) or len(color) < 3:
+        return False
+    return all(abs(a - b) < 0.0002 for a, b in zip(color, other[:3]))
 
 
 def _is_figure(value):

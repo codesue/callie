@@ -25,6 +25,8 @@ interface Runner {
 		filename: string,
 		session: string | undefined,
 		rich: boolean,
+		ink: string,
+		paper: string,
 	): PromiseLike<unknown> | undefined;
 }
 
@@ -282,6 +284,8 @@ async function run(id: number, request: RunRequest): Promise<void> {
 				request.filename,
 				request.session,
 				request.rich,
+				request.ink,
+				request.paper,
 			);
 		} catch (error) {
 			// The runner reports Python errors itself, so this is Pyodide crashing.

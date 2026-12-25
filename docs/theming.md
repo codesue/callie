@@ -69,6 +69,18 @@ These color one place each, and fall back to the ones above:
 
 Callie doesn't include any fonts. If the page doesn't load Hanken Grotesk and IBM Plex Mono, blocks use the reader's system fonts.
 
+## Figures
+
+Matplotlib draws in the block's ink, on a clear background, so a figure fits a light page, a dark one, or your own colors.
+
+If the code picks a style or a background, as `plt.style.use("ggplot")` does, Callie draws exactly what Matplotlib would. For Matplotlib's usual white background, start with `plt.style.use("default")`.
+
+A color that the code names stays as it is, so a black line is hard to see on a dark page. For a line in the block's ink, use `color=plt.rcParams["text.color"]`.
+
+When the theme changes after a run, Callie doesn't run the code again. The figure stays on the color it was drawn for, and the block offers to redraw it.
+
+To save a light and a dark version of a figure, see [Save the output](../README.md#save-the-output).
+
 ## Restyle parts
 
 For anything a property doesn't cover, use `::part()`:

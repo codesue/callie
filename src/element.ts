@@ -1,5 +1,6 @@
 // <callie-py>: a Python code block you can edit and run.
 
+import { colorsOf } from "./colors.ts";
 import type { Editor } from "./editor.ts";
 import { renderCode } from "./highlight.ts";
 import { OutputView } from "./output.ts";
@@ -55,8 +56,11 @@ const widths =
 	typeof ResizeObserver === "undefined"
 		? undefined
 		: new ResizeObserver((entries) => {
-				for (const { target, contentRect } of entries)
+				for (const { target, contentRect } of entries) {
 					target.classList.toggle("narrow", contentRect.width < NARROW);
+					// A hidden block can't tell when its colors change, so it looks now.
+					CalliePy.shown(target);
+				}
 			});
 
 /** Servers the reader has agreed to send code to. It lasts until the page closes. */
@@ -87,6 +91,8 @@ export class CalliePy extends Base {
 	/** Whether this block has run in its session since Python last started. */
 	#ran = false;
 	#figures = 0;
+	/** The colors that figures from the latest run are drawn in. */
+	#colors = { ink: "", paper: "" };
 	#editor: Editor | undefined;
 	#editorAsked = false;
 	#output = new OutputView();
@@ -263,6 +269,11 @@ export class CalliePy extends Base {
 			if (this.#controller) this.stop();
 			else this.run();
 		});
+		// layout.css gives the output a transition too short to see, so this fires
+		// when its text changes color, whatever the reason.
+		this.#output.element.addEventListener("transitionend", () =>
+			this.#matchTheme(),
+		);
 		this.#reset.addEventListener("click", () => this.reset());
 		this.#copy.addEventListener("click", () => this.copy());
 		this.#input.addEventListener("input", () => {
@@ -407,6 +418,7 @@ export class CalliePy extends Base {
 				return;
 			}
 			this.#setState("loading");
+			this.#colors = colorsOf(this.#output.element);
 			const runtime = await runtimeFor(place, () => stateLost(place));
 			result = await runtime.run(
 				{
@@ -417,6 +429,7 @@ export class CalliePy extends Base {
 					session: this.#session,
 					packages: this.#packages,
 					rich: this.hasAttribute("rich-output"),
+					...this.#colors,
 				},
 				{
 					signal,
@@ -434,6 +447,8 @@ export class CalliePy extends Base {
 		} finally {
 			this.#controller = undefined;
 			this.#setState("idle");
+			// The theme may have changed while the code ran.
+			this.#matchTheme();
 		}
 	}
 
@@ -468,7 +483,7 @@ export class CalliePy extends Base {
 				this.#output.value(event);
 				break;
 			case "figure":
-				this.#output.figure(event, this.#figureAlt());
+				this.#output.figure(event, this.#figureAlt(), this.#colors);
 				break;
 			case "error": {
 				this.#output.error(event);
@@ -596,6 +611,20 @@ export class CalliePy extends Base {
 		return alt
 			? `Figure ${this.#figures}, from edited code. The original showed: ${alt}`
 			: `Figure ${this.#figures}, from edited code`;
+	}
+
+	static shown(part: Element): void {
+		((part.getRootNode() as ShadowRoot).host as CalliePy).#matchTheme();
+	}
+
+	/** Keeps figures readable in a new theme, and offers to redraw them. */
+	#matchTheme(): void {
+		const old = this.#output.matchTheme();
+		if (this.#controller) return;
+		if (old)
+			this.#say(`This figure is for a ${old} page. Run again to redraw it.`);
+		else if (this.#status.textContent?.startsWith("This figure is for"))
+			this.#say(null);
 	}
 
 	/** A problem that kept the code from running. Any saved output stays below it. */

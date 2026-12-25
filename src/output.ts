@@ -1,6 +1,7 @@
 // Everything a run shows under the code. Text goes into text nodes, never into
 // HTML, so print("<b>hi</b>") shows exactly that.
 
+import { colorsOf, contrast, isDark } from "./colors.ts";
 import type { RunEvent } from "./runtimes/types.ts";
 import { overwrite, withoutColors, writeText } from "./text.ts";
 
@@ -12,6 +13,9 @@ body { margin: 0; overflow-wrap: anywhere; }
 table { border-collapse: collapse; }
 th, td { padding: 4px 12px 4px 0; text-align: end; border: 0; border-block-end: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 img, svg { max-width: 100%; height: auto; }`;
+
+/** Which theme each <source> in a saved <picture> is for. */
+const themes = new WeakMap<HTMLSourceElement, string>();
 
 function make<Tag extends keyof HTMLElementTagNameMap>(
 	tag: Tag,
@@ -39,6 +43,9 @@ export class OutputView {
 	#tail = new Text();
 	#line = "";
 	#pending = false;
+	/** Figures with a clear background, and the colors they were drawn in. */
+	readonly #drawn = new Map<HTMLImageElement, ReturnType<typeof colorsOf>>();
+	#sources: HTMLSourceElement[] = [];
 
 	constructor() {
 		this.element.hidden = true;
@@ -63,6 +70,8 @@ export class OutputView {
 		this.element.setAttribute("aria-label", "Output");
 		this.#stream = undefined;
 		this.#spoken = this.#waiting = "";
+		this.#drawn.clear();
+		this.#sources = [];
 	}
 
 	/** Shows the output the author saved in the page, labeled as saved. */
@@ -89,8 +98,47 @@ export class OutputView {
 		if (rest.length > 0) {
 			this.element.append(this.#slot);
 			this.#slot.assign(...rest);
+			for (const picture of rest.filter((item) => item.matches("picture")))
+				this.#showPicture(picture);
+			this.matchTheme();
 		}
 		this.#settle();
+	}
+
+	/** Gets ready to pick the version of a saved figure that goes with this block. */
+	#showPicture(picture: Element): void {
+		for (const source of picture.querySelectorAll("source")) {
+			const [, theme] =
+				/prefers-color-scheme:\s*(\w+)/.exec(source.media) ?? [];
+			if (theme) themes.set(source, theme);
+			if (themes.has(source)) this.#sources.push(source);
+		}
+		// Styles in here reach the <picture>, but not the image in it.
+		const image = picture.querySelector("img");
+		if (image)
+			image.style.cssText += "; max-inline-size: 100%; block-size: auto";
+	}
+
+	/**
+	 * Keeps figures readable when the theme around them changes. A saved one
+	 * switches to its other version. One from a run goes on the color it was
+	 * drawn for, because drawing it again would run the code again. Then this
+	 * returns the theme it was drawn for.
+	 */
+	matchTheme(): "light" | "dark" | undefined {
+		if (this.#sources.length + this.#drawn.size === 0) return undefined;
+		const now = colorsOf(this.element);
+		for (const source of this.#sources) {
+			const fits = themes.get(source) === (isDark(now) ? "dark" : "light");
+			source.media = fits ? "all" : "not all";
+		}
+		let old: "light" | "dark" | undefined;
+		for (const [image, colors] of this.#drawn) {
+			const readable = contrast(colors.ink, now.paper) >= 4.5;
+			image.classList.toggle("on-paper", !readable);
+			if (!readable) old = isDark(colors) ? "dark" : "light";
+		}
+		return old;
 	}
 
 	/** Text can arrive thousands of times a second, so it shows once a frame. */
@@ -175,12 +223,21 @@ export class OutputView {
 		return frame;
 	}
 
-	figure(event: EventOf<"figure">, alt: string): void {
+	/** `colors` are the ones that the run was asked to draw in. */
+	figure(
+		event: EventOf<"figure">,
+		alt: string,
+		colors: ReturnType<typeof colorsOf>,
+	): void {
 		const image = make("img", "figure", "figure");
 		image.src = `data:image/png;base64,${event.data}`;
 		image.width = event.width;
 		image.height = event.height;
 		image.alt = alt;
+		if (event.clear) {
+			this.#drawn.set(image, colors);
+			image.style.setProperty("--_paper", colors.paper);
+		}
 		image.addEventListener("load", () => this.#settle());
 		this.#add(image);
 		this.#speak(`Figure: ${alt}`);
