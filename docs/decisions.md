@@ -23,7 +23,8 @@ Suzen was away for these.
 - **Stop mentions lost variables only when a session had some.** A block without a session never keeps any, so the message made readers wonder what was gone.
 - **Callie wraps the number that interrupts Python.** Pyodide reads it and then writes 0 back, so a signal in between was erased. In a test, 72 of 1,926 were lost, and with the wrapper none of 18,419 were. A longer wait didn't help, because the signal was already gone.
 - **Python always has an interrupt buffer to check, even when nothing can write to it.** Without one, WebKit kept running loops after Stop, each using a processor, until Python took over 20 seconds to start again. With one, Python calls JavaScript often enough for the worker to end. A loop of 3 million steps takes about 250 ms either way in Chromium. The alternative was to tell Safari readers to reload the page.
-- **Output stops at 200,000 characters.** More would slow the page down, and the block says what's left out. The number is in `src/python/runner.py`.
+- **Output stops at 200,000 characters, and at 1,000 values and figures.** More would slow the page down, and the block says what's left out. Python counts first, so a loop that never ends can't fill the page's memory. The page counts again, for a server and for C code.
+- **A block stays as tall as it was until its new output is in.** Otherwise the page below jumps up when a run starts, and down again when it ends.
 - **HTML results are off unless the author adds `rich-output`,** and then they show in a frame that can't run scripts. The other way is to show them in the page, which would let code change it.
 - **After a reader edits the code, a new figure's description says so.** The author's words may not fit it anymore.
 - **`asyncio.run(main())` runs as `await main()`.** An event loop is already running, so the real one fails, but it's how most async examples start. It only works outside of functions. The other way is to need `await` everywhere, and explain that.
@@ -32,6 +33,7 @@ Suzen was away for these.
 - **Rich output has the block's font, but not a web font.** A frame can't use the page's web fonts, so it takes the next font in the list.
 - **The whole line between the code and its output is Run.** Suzen picked it from sketches of four places for the buttons, after turning down a round one. It's a big target on a phone, and it fills with color as Python downloads. `bare` keeps a plain row.
 - **The word Run is darker than the accent, and messages on the line are in full ink.** On its tint, plain teal has a contrast of 4.1 to 1, and small text needs 4.5. The other way is a paler tint, which is hard to see.
+- **On touch screens, everything you press is at least 44 pixels tall, even in a `bare` block.** The space around the code counts as part of the field, so a block with one line is easy to tap.
 - **Copy is in the top corner, and Reset is on the Run line.** They used to sit side by side, and it was too easy to press the wrong one. A corner is where most code blocks have Copy. A long first line scrolls clear of it.
 - **Reset shows up after the first run or edit.** Until then there's nothing to put back, so the line is all Run. The other way is to always show it, as p5.js's reference does.
 - **Copy is an icon.** Suzen found the word too big next to a title or a comment. Screen readers and tooltips still say Copy. The other way is smaller text.
@@ -76,6 +78,7 @@ Suzen was away for these.
 - **The word is `run`, after `python`.** Editors and GitHub still color the code as Python. The other way is a new language name, such as `callie`, which they wouldn't.
 - **Saved output is a code block marked `output` right under it.** `callie save` writes it, and it reads well on GitHub. The other way is a `<pre slot="output">`.
 - **A misspelled attribute stops the build.** Otherwise `pakages=numpy` would break only when a reader presses Run.
+- **Saved figures get the site's `base` in Astro.** A project on GitHub Pages lives in `/NAME/`, and Astro adds that to nothing in Markdown. The other way is to have authors write it in each address.
 - **Astro pages load Callie only if they have a block.** Every page gets a line that checks. The other way is to have authors import it on each page.
 
 #### What Bartleby would need
@@ -92,6 +95,7 @@ The other way needs no change to Bartleby. A project runs its own script before 
 
 - **`callie save` opens the page in a real browser and runs its blocks there.** So the output is what a reader would get, from the same Python and in the page's own colors. The other way is to run the code with the Python on your computer, which has other versions.
 - **Playwright isn't installed with Callie.** Most people who add Callie to a page won't use the command, and Playwright is big. The command says how to get it.
+- **The command stays inside your project.** It writes figures only under the folder you're in, the file's own folder, or the ones you name with `--root` and `--figures`. Its server doesn't send hidden files, such as `.env`, because the code in a page can read whatever it serves.
 - **What's saved is ordinary HTML or Markdown in the author's file.** It can be read, changed, and compared like the rest of the post. The other way is a separate file of outputs, which the page would need JavaScript to show.
 - **A block with an error isn't saved, and the command fails.** An error in a post is more often a mistake than the point. To show one on purpose, write it by hand and add `data-keep`.
 - **Blocks that use a server don't run.** That would send code somewhere without asking, which a block never does.
@@ -105,6 +109,7 @@ The other way needs no change to Bartleby. A project runs its own script before 
 
 - **`callie import` writes `python run` code blocks, and HTML if you name an `.html` file.** Suzen picked Markdown first, because it's what blogs are written in. `--tags` is for sites without the plugin.
 - **The outputs come from the notebook, and nothing runs.** So importing is quick, needs no browser, and is safe with a notebook you haven't read. `callie save` runs it afterward.
+- **HTML that can run code is left out, and the command says what it was.** Notes in a notebook can hold a script, and so can an SVG. Jupyter cleans the HTML in notes before it shows them, and most sites don't. The other way is to keep them and warn.
 - **Every cell shares one session, because that's how the notebook ran.** Its name comes from the file's.
 - **The import lists only packages that come with Pyodide, or that the notebook installs itself.** Any other name could be a file next to the notebook, or a stranger's package on PyPI with the same name. The command says what's missing instead.
 - **A package that comes with Pyodide loses its version.** Pyodide has one version of each, so a pinned one wouldn't install.
@@ -122,6 +127,8 @@ The other way needs no change to Bartleby. A project runs its own script before 
 - **Settings for the whole page are `<meta name="callie-...">` tags.** A script that sets them would have to run before Callie, and `<meta>` doesn't.
 - **Callie speaks Jupyter's protocol itself.** The official client is much bigger than all of Callie. The cost is keeping up when the protocol changes.
 - **The default look has copies of Bartleby's values, not a link to its file.** So a block looks right on any page. A test fails when Bartleby's values change, and `npm run generate` updates them.
+- **A server's token goes in the address of its WebSocket.** Browsers can't add a header to one, and Jupyter has no other way. So the token can show up in the reader's own console if that connection fails, and in the server's log.
+- **The package has only the types that people can import.** A test uses each one in a new TypeScript project.
 - **Pyodide loads from jsDelivr at an exact version.** Updating it is a release of Callie, so a page never changes on its own.
 
 ### PyTorch
