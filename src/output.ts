@@ -33,7 +33,6 @@ function make<Tag extends keyof HTMLElementTagNameMap>(
 export class OutputView {
 	readonly element = make("div", "output", "output");
 	readonly #label = make("p", "output-label", "output-label");
-	readonly #slot = document.createElement("slot");
 	#spoken = "";
 	/** Printed text that arrived since the last frame. */
 	#waiting = "";
@@ -80,28 +79,20 @@ export class OutputView {
 		if (saved.length === 0) return;
 		this.#label.textContent = "Saved output";
 		this.element.setAttribute("aria-label", "Saved output");
-		const rest: Element[] = [];
 		this.element.append(this.#label);
 		for (const element of saved) {
-			if (/^(PRE|SAMP|CODE)$/.test(element.tagName))
-				this.element.append(
-					make(
-						"pre",
-						"text",
-						"output-text",
-						element.textContent?.replace(/^\n|\s+$/g, ""),
-					),
-				);
-			else rest.push(element);
+			if (/^(PRE|SAMP|CODE)$/.test(element.tagName)) {
+				const text = element.textContent?.replace(/^\n|\s+$/g, "");
+				this.element.append(make("pre", "text", "output-text", text));
+				continue;
+			}
+			// Figures and tables stay the author's own elements, with their alt text.
+			const slot = document.createElement("slot");
+			this.element.append(slot);
+			slot.assign(element);
+			if (element.matches("picture")) this.#showPicture(element);
 		}
-		// Figures and tables stay the author's own elements, with their alt text.
-		if (rest.length > 0) {
-			this.element.append(this.#slot);
-			this.#slot.assign(...rest);
-			for (const picture of rest.filter((item) => item.matches("picture")))
-				this.#showPicture(picture);
-			this.matchTheme();
-		}
+		this.matchTheme();
 		this.#settle();
 	}
 
@@ -285,7 +276,9 @@ export class OutputView {
 			this.#pending = false;
 			if (follow && element.querySelector(".printed"))
 				element.scrollTop = element.scrollHeight;
-			if (element.scrollHeight > element.clientHeight + 1) element.tabIndex = 0;
+			const { scrollHeight, clientHeight, scrollWidth, clientWidth } = element;
+			if (scrollHeight > clientHeight + 1 || scrollWidth > clientWidth + 1)
+				element.tabIndex = 0;
 			else element.removeAttribute("tabindex");
 		});
 	}

@@ -90,7 +90,15 @@ Markdown turns that into `<pre><code>`, which keeps its line breaks before Calli
 
 ### Save the output
 
-Add the output you expect, and readers see it before they run anything. Text goes in a `<pre>`:
+Readers see saved output before they run anything, and without JavaScript. One command runs your blocks and writes it into the file, HTML or Markdown:
+
+```sh
+npx callie save moons.html
+```
+
+With `--check`, it changes nothing, and fails if any output is out of date. The [writing guide](docs/writing.md) has the details.
+
+You can also write it yourself. Text goes in a `<pre>`:
 
 ```html
 <callie-py>
@@ -139,6 +147,7 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 
 ### Guides
 
+- [Writing](docs/writing.md): save output, and keep it up to date.
 - [Theming](docs/theming.md): change a color or two, or start from scratch.
 - [Runtimes](docs/runtimes.md): add packages, try PyTorch, or run the code on a Jupyter or Binder server.
 - [Moving from io-repl](docs/moving-from-io-repl.md): what to rename, if you used Callie's predecessor.

@@ -1,0 +1,104 @@
+// The callie command, for the person who writes the page.
+
+import { parseArgs } from "node:util";
+import pack from "../../package.json" with { type: "json" };
+import { Problem } from "./problem.ts";
+import { save } from "./save.ts";
+
+const HELP = `Usage: callie <command> [options]
+
+Saves the output of the Python blocks in your pages.
+
+Commands:
+  save FILE...  Run each block, and write what it shows into the file.
+
+Options:
+  -V, --version  Print the version number.
+  -h, --help     Show help for a command.
+
+Examples:
+  callie save moons.md            # run the blocks in moons.md, and save their output
+  callie save --check posts/*.md  # change nothing, and fail if any output is out of date
+
+Source and docs: https://github.com/codesue/callie`;
+
+const SAVE_HELP = `Usage: callie save [options] FILE...
+
+Opens a page with the file's blocks, runs them in order, and writes what each
+one shows into the file. Works on HTML and Markdown. Needs Playwright, and says
+how to get it.
+
+A block with an error stays as it was. So does one that runs on a server, and
+one whose saved output has data-keep.
+
+Options:
+  --check           Change nothing. Exit with 1 if any output is out of date.
+  --page PAGE       Run the blocks on this page, so figures get its colors. It
+                    can be an address, such as http://localhost:4321/moons/, or
+                    an HTML file.
+  --figures FOLDER  Put new figures in this folder. The default is next to the file.
+  --root FOLDER     The top folder of your site. The default is where you are.
+  -h, --help        Show this help.`;
+
+const COMMANDS: Record<string, (args: string[]) => Promise<boolean>> = {
+	async save(args) {
+		const { values, positionals } = read(args, {
+			check: { type: "boolean", default: false },
+			page: { type: "string" },
+			figures: { type: "string" },
+			root: { type: "string" },
+			help: { type: "boolean", short: "h", default: false },
+		});
+		if (values.help) return say(SAVE_HELP);
+		if (positionals.length === 0)
+			throw new Problem(
+				"callie save needs a file.",
+				"Name one, such as callie save moons.md.",
+			);
+		return save({ ...values, files: positionals });
+	},
+};
+
+type Options = NonNullable<Parameters<typeof parseArgs>[0]>["options"];
+
+/** Reads a command's options, and says it plainly when one doesn't exist. */
+function read<const Known extends NonNullable<Options>>(
+	args: string[],
+	options: Known,
+) {
+	try {
+		return parseArgs({ args, options, allowPositionals: true, strict: true });
+	} catch (error) {
+		const message = String((error as Error).message);
+		throw new Problem(
+			message.split(/(?<=\.)\s/, 1)[0] ?? message,
+			"Add --help to see the options.",
+		);
+	}
+}
+
+function say(text: string): true {
+	console.log(text);
+	return true;
+}
+
+async function main([name, ...args]: string[]): Promise<boolean> {
+	if (!name || name === "-h" || name === "--help" || name === "help")
+		return say(HELP);
+	if (name === "-V" || name === "--version") return say(pack.version);
+	const command = COMMANDS[name];
+	if (!command)
+		throw new Problem(
+			`callie has no command called ${name}.`,
+			"Run callie --help to see them.",
+		);
+	return command(args);
+}
+
+try {
+	process.exitCode = (await main(process.argv.slice(2))) ? 0 : 1;
+} catch (error) {
+	if (!(error instanceof Problem)) throw error;
+	console.error(`${error.message}\n${error.next}`);
+	process.exitCode = 2;
+}

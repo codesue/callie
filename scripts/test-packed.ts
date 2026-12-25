@@ -53,7 +53,20 @@ try {
 	const files = await readdir(
 		path.join(project, "node_modules/@codesue/callie"),
 	);
-	check("In the package", files.sort(), ["README.md", "dist", "package.json"]);
+	check("In the package", files.sort(), [
+		"README.md",
+		"dist",
+		"package.json",
+		"tools",
+	]);
+	const { version } = JSON.parse(
+		await readFile(path.join(root, "package.json"), "utf8"),
+	);
+	check(
+		"The callie command's version",
+		npm(project, "exec", "--offline", "--", "callie", "--version").trim(),
+		version,
+	);
 
 	// TypeScript knows the tag from the import alone, and importing on a server doesn't fail.
 	await writeFile(

@@ -13,6 +13,7 @@ npm run test:browser   # build, then browser tests in Chromium
 npm run test:packed    # install the packed package in a scratch project
 npm run dev            # build, then serve on http://localhost:4173/
 npm run site           # build the project page into _site/
+npm run save           # save the output of the project page's blocks (add -- --check to only compare)
 npm run generate       # copy values from Bartleby and Pyodide again, after updating either
 ```
 
@@ -24,6 +25,8 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 - `src/colors.ts` reads a block's colors for its figures.
 - `src/runtimes/types.ts` is the interface between a block and whatever runs its Python. `pyodide.ts` and `jupyter.ts` implement it.
 - `src/python/runner.py` runs a reader's code in both. It's plain Python with no dependencies.
+- `src/cli/` is the `callie` command. `source.ts` finds blocks in a file and writes their output, `browser.ts` runs them, and `save.ts` compares. It builds into `tools/`, which pages never load.
+- `src/fence.ts` reads a Markdown code block that's marked to run.
 - `src/styles/layout.css` is what every block needs to work. `look.css` is the Bartleby look, which `bare` leaves out.
 - `site/index.md` is the project page, which Bartleby builds, and `site/head.html` goes in its head. `scripts/widgets/demo.html` is the demo on it, `site/demo.js` runs that, and `site/looks/` holds the looks it offers. Tests run the page's blocks, compare them with their saved output, and check that the HTML the demo shows works.
 - `binder/` is the Binder environment for this repo's examples.

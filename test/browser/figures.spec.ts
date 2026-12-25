@@ -258,6 +258,37 @@ test("a saved figure shows the version for the block's theme", async ({
 	await expect.poll(() => shows(0)).toBe("dark");
 });
 
+test("saved text, tables, and figures stay in the author's order", async ({
+	page,
+}) => {
+	const wide = Array.from({ length: 30 }, (_, i) => `<td>column${i}</td>`).join(
+		"",
+	);
+	await open(
+		page,
+		block(
+			PLOT,
+			"",
+			`<pre slot="output"><samp>First</samp></pre>
+			<div slot="output"><table><tr>${wide}</tr></table></div>
+			<pre slot="output"><samp>Third</samp></pre>
+			${SAVED}`,
+		),
+	);
+	const { output } = parts(page);
+	const tops = await Promise.all(
+		[
+			output.getByText("First"),
+			page.locator("callie-py table"),
+			output.getByText("Third"),
+			page.locator("callie-py img"),
+		].map(async (item) => (await item.boundingBox())?.y ?? 0),
+	);
+	expect(tops).toEqual([...tops].sort((a, b) => a - b));
+	// A table that doesn't fit can be scrolled with a keyboard.
+	await expect(output).toHaveAttribute("tabindex", "0");
+});
+
 for (const colorScheme of ["light", "dark"] as const)
 	test(`a saved figure fits a ${colorScheme} page without JavaScript`, async ({
 		browser,

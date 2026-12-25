@@ -1,8 +1,17 @@
 // Bundles src/ into dist/: the script a page loads, and the parts it loads later.
 // Every file keeps a plain name, so a page can preload one or a site can host them all.
+// What authors run in Node goes in tools/, so dist/ has only what a site needs.
 
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	cp,
+	mkdir,
+	readdir,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BuildOptions, build, type Plugin } from "esbuild";
@@ -10,6 +19,7 @@ import { type BuildOptions, build, type Plugin } from "esbuild";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const src = (file: string) => path.join(root, "src", file);
 const dist = path.join(root, "dist");
+const tools = path.join(root, "tools");
 
 /** What each file in src/ becomes in dist/. */
 const BUNDLES: Record<string, string> = {
@@ -17,6 +27,11 @@ const BUNDLES: Record<string, string> = {
 	"editor.ts": "callie-editor.js",
 	"runtimes/pyodide.ts": "callie-pyodide.js",
 	"runtimes/jupyter.ts": "callie-jupyter.js",
+};
+
+/** What each file in src/ becomes in tools/. */
+const TOOLS: Record<string, string> = {
+	"cli/main.ts": "callie.js",
 };
 
 /** Points import() at the finished bundle instead of pulling it in. */
@@ -78,46 +93,66 @@ const shared: BuildOptions = {
 	logLevel: "warning",
 };
 
-/** The licenses of the packages bundled into dist/, which ask to travel with their code. */
-async function writeNotices(packages: Set<string>): Promise<void> {
+/** The licenses of the packages bundled into a folder, which ask to travel with their code. */
+async function writeNotices(
+	folder: string,
+	packages: Set<string>,
+): Promise<void> {
 	const notices: string[] = [
 		"Callie's bundles include code from these packages, under these licenses.",
 	];
 	for (const name of [...packages].sort()) {
-		const folder = path.join(root, "node_modules", name);
-		const file = (await readdir(folder)).find((item) =>
+		const source = path.join(root, "node_modules", name);
+		const file = (await readdir(source)).find((item) =>
 			/^licen[sc]e/i.test(item),
 		);
 		if (!file) throw new Error(`${name} has no license file to include.`);
-		const text = await readFile(path.join(folder, file), "utf8");
+		const text = await readFile(path.join(source, file), "utf8");
 		notices.push(`${name}\n${"=".repeat(name.length)}\n\n${text.trim()}`);
 	}
 	await writeFile(
-		path.join(dist, "third-party-licenses.txt"),
+		path.join(folder, "third-party-licenses.txt"),
 		`${notices.join("\n\n\n")}\n`,
 	);
 }
 
-await rm(dist, { recursive: true, force: true });
-await mkdir(dist);
+/** Bundles files into a folder, along with the licenses of what's in them. */
+async function bundle(
+	folder: string,
+	files: Record<string, string>,
+	options: BuildOptions,
+): Promise<void> {
+	await rm(folder, { recursive: true, force: true });
+	await mkdir(folder);
+	const packages = new Set<string>();
+	await Promise.all(
+		Object.entries(files).map(async ([source, name]) => {
+			const result = await build({
+				...shared,
+				...options,
+				entryPoints: [src(source)],
+				outfile: path.join(folder, name),
+				metafile: true,
+			});
+			for (const input of Object.keys(result.metafile.inputs)) {
+				const name = /node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(input)?.[1];
+				if (name) packages.add(name);
+			}
+		}),
+	);
+	await writeNotices(folder, packages);
+}
 
-const packages = new Set<string>();
-await Promise.all(
-	Object.entries(BUNDLES).map(async ([source, bundle]) => {
-		const result = await build({
-			...shared,
-			entryPoints: [src(source)],
-			outfile: path.join(dist, bundle),
-			plugins: [lazyParts, cssText, workerText],
-			metafile: true,
-		});
-		for (const input of Object.keys(result.metafile.inputs)) {
-			const name = /node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(input)?.[1];
-			if (name) packages.add(name);
-		}
-	}),
+await Promise.all([
+	bundle(dist, BUNDLES, { plugins: [lazyParts, cssText, workerText] }),
+	bundle(tools, TOOLS, { platform: "node", target: "node22" }),
+]);
+const command = path.join(tools, "callie.js");
+await writeFile(
+	command,
+	`#!/usr/bin/env node\n${await readFile(command, "utf8")}`,
 );
-await writeNotices(packages);
+await chmod(command, 0o755);
 await cp(src("styles/follow-bartleby.css"), path.join(dist, "bartleby.css"));
 
 execFileSync(

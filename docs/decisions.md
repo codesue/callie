@@ -51,6 +51,17 @@ Suzen was away for these.
 - **Matplotlib's settings last as long as a session does.** One block's `plt.style.use` used to change every later figure on the page.
 - **Light and dark versions of a saved figure go in a `<picture>`.** It's the web's own way, so it works without JavaScript. Callie then picks by the block's colors, because a page's theme switch doesn't change what `<picture>` sees.
 
+### Saving output
+
+- **`callie save` opens the page in a real browser and runs its blocks there.** So the output is what a reader would get, from the same Python and in the page's own colors. The other way is to run the code with the Python on your computer, which has other versions.
+- **Playwright isn't installed with Callie.** Most people who add Callie to a page won't use the command, and Playwright is big. The command says how to get it.
+- **What's saved is ordinary HTML or Markdown in the author's file.** It can be read, changed, and compared like the rest of the post. The other way is a separate file of outputs, which the page would need JavaScript to show.
+- **A block with an error isn't saved, and the command fails.** An error in a post is more often a mistake than the point. To show one on purpose, write it by hand and add `data-keep`.
+- **It doesn't run blocks that use a server.** That would send code somewhere without asking, which a block never does.
+- **Figures are drawn in light and dark, and one file does for both if they're the same.** Text comes from the light run.
+- **`--check` compares text exactly and figures by eye.** Up to 0.05% of a figure's pixels can differ, because Python can round differently after an update.
+- **What runs in Node is in `tools/`, not `dist/`.** People copy `dist/` to their sites, and readers shouldn't get a copy of the command.
+
 ### How it's built
 
 - **The worker is inside `callie-pyodide.js` and starts from a `blob:` address.** Browsers don't start workers from another origin, so a separate file would break loading from a CDN. The cost is that a content security policy needs `worker-src blob:`.

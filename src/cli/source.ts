@@ -1,0 +1,376 @@
+// Finds the blocks in an HTML or Markdown file, and writes their saved output
+// without touching anything around it.
+
+import type { Nodes } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import {
+	type DefaultTreeAdapterTypes,
+	defaultTreeAdapter,
+	parse,
+} from "parse5";
+import { isOutput, readFence } from "../fence.ts";
+import { dedent } from "../text.ts";
+import { Problem } from "./problem.ts";
+
+type Node = DefaultTreeAdapterTypes.Node;
+type Element = DefaultTreeAdapterTypes.Element;
+
+export type Output =
+	| { kind: "text"; text: string }
+	| {
+			kind: "figure";
+			/** The addresses in the page. Only a clear figure has one for dark pages. */
+			light: string;
+			dark?: string | undefined;
+			alt: string;
+			width?: string | undefined;
+			height?: string | undefined;
+	  }
+	| { kind: "html"; html: string };
+
+export interface SourceBlock {
+	line: number;
+	code: string;
+	attributes: [name: string, value: string][];
+	saved: Output[];
+	/** The author marked the saved output to stay as it is. */
+	keep: boolean;
+	/** Where each saved output is now, or the one place where they'd go. */
+	places: [from: number, to: number][];
+	/** Turns outputs into text for the first place. */
+	write(outputs: Output[]): string;
+}
+
+export const isMarkdown = (name: string) =>
+	/\.(md|mdx|markdown|mdown)$/i.test(name);
+
+const escapeText = (text: string) =>
+	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+const quote = (text: string) =>
+	text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+
+/** The HTML for one saved output. MDX closes every tag, and reads braces as code. */
+function html(output: Output, mdx = false): string {
+	const safe = (text: string) =>
+		mdx ? text.replaceAll("{", "&#123;").replaceAll("}", "&#125;") : text;
+	const end = mdx ? " />" : ">";
+	if (output.kind === "text") {
+		// Callie drops the first line break, so text that starts with one gets two.
+		const first = output.text.startsWith("\n") ? "\n" : "";
+		return `<pre slot="output"><samp>${first}${safe(escapeText(output.text))}</samp></pre>`;
+	}
+	if (output.kind === "html")
+		return `<div slot="output">\n${safe(output.html)}\n</div>`;
+	const { light, dark, alt, width, height } = output;
+	const size = width && height ? ` width="${width}" height="${height}"` : "";
+	const image = (slot: string) =>
+		`<img${slot} src="${quote(light)}"${size} alt="${quote(alt)}"${end}`;
+	return dark
+		? `<picture slot="output">\n<source srcset="${quote(dark)}" media="(prefers-color-scheme: dark)"${end}\n${image("")}\n</picture>`
+		: image(' slot="output"');
+}
+
+/** The Markdown for one saved output, for under a code block. */
+function markdown(output: Output, mdx: boolean): string {
+	if (output.kind !== "text") return html(output, mdx);
+	const ticks = Math.max(
+		2,
+		...[...output.text.matchAll(/`+/g)].map(([run]) => run.length),
+	);
+	const fence = "`".repeat(ticks + 1);
+	return `${fence}output\n${output.text}\n${fence}`;
+}
+
+// ---------- HTML ----------
+
+const isElement = (node: Node): node is Element => "tagName" in node;
+
+const attribute = (element: Element, name: string) =>
+	element.attrs.find((attr) => attr.name === name)?.value;
+
+function childrenOf(node: Node): Node[] {
+	const inside = "content" in node ? [node.content] : [];
+	return [...inside, ...("childNodes" in node ? node.childNodes : [])];
+}
+
+function* elements(node: Node): Generator<Element> {
+	for (const child of childrenOf(node)) {
+		if (isElement(child)) yield child;
+		yield* elements(child);
+	}
+}
+
+const textOf = (node: Node): string =>
+	defaultTreeAdapter.isTextNode(node)
+		? node.value
+		: childrenOf(node).map(textOf).join("");
+
+const find = (root: Element, name: string) =>
+	root.tagName === name
+		? root
+		: [...elements(root)].find((element) => element.tagName === name);
+
+/** Reads saved outputs the way a block does. */
+function readSaved(element: Element, source: string): Output {
+	const { tagName } = element;
+	if (/^(pre|samp|code)$/.test(tagName))
+		return { kind: "text", text: textOf(element).replace(/^\n|\s+$/g, "") };
+	const image = /^(img|picture)$/.test(tagName) && find(element, "img");
+	if (image) {
+		const dark = [...elements(element)].find(
+			(child) =>
+				child.tagName === "source" &&
+				/prefers-color-scheme:\s*dark/.test(attribute(child, "media") ?? ""),
+		);
+		return {
+			kind: "figure",
+			light: attribute(image, "src") ?? "",
+			dark: dark && attribute(dark, "srcset"),
+			alt: attribute(image, "alt") ?? "",
+			width: attribute(image, "width"),
+			height: attribute(image, "height"),
+		};
+	}
+	const { startTag, endTag } = element.sourceCodeLocation ?? {};
+	const inside = source.slice(startTag?.endOffset, endTag?.startOffset).trim();
+	return { kind: "html", html: inside };
+}
+
+/** The code inside a tag, as the block itself reads it. */
+function readCode(block: Element, outputs: Element[]): string {
+	const others = block.childNodes.filter(
+		(child) => !outputs.includes(child as Element),
+	);
+	for (const child of others.filter(isElement)) {
+		const own = find(child, "pre") ?? find(child, "code");
+		if (own) return textOf(own);
+	}
+	return others.map(textOf).join("");
+}
+
+/** What the spaces before this place on its line are, or undefined after other text. */
+function indentAt(source: string, offset: number): string | undefined {
+	const before = source.slice(source.lastIndexOf("\n", offset - 1) + 1, offset);
+	return /^[ \t]*$/.test(before) ? before : undefined;
+}
+
+interface Code {
+	from: number;
+	to: number;
+	code: string;
+	/** It's the code of the <callie-py> around it. */
+	inTag?: boolean;
+}
+
+/**
+ * The <callie-py> tags in some HTML. In Markdown, `codes` holds its code blocks,
+ * and blank lines go around each output so the Markdown around it still works.
+ */
+function readTags(
+	source: string,
+	hidden: string,
+	codes?: Code[],
+	mdx = false,
+): SourceBlock[] {
+	const tags = [
+		...elements(parse(hidden, { sourceCodeLocationInfo: true })),
+	].filter((element) => element.tagName === "callie-py");
+	return tags.map((tag) => {
+		const at = tag.sourceCodeLocation;
+		if (!at) throw new Error("A <callie-py> has no place in its file.");
+		const end = at.endTag?.startOffset;
+		if (end === undefined)
+			throw new Problem(
+				`The <callie-py> on line ${at.startLine} has no closing tag.`,
+				"Add </callie-py> after its code.",
+			);
+		const outputs = tag.childNodes
+			.filter(isElement)
+			.filter((child) => attribute(child, "slot") === "output");
+		const fence = codes?.find(
+			(code) => code.from > at.startOffset && code.to < end,
+		);
+		if (fence) fence.inTag = true;
+		const places = outputs.map((output): [number, number] => [
+			output.sourceCodeLocation?.startOffset ?? end,
+			output.sourceCodeLocation?.endOffset ?? end,
+		]);
+		const existing = places.length > 0;
+		const closing = indentAt(source, end);
+		if (!existing) places.push([end - (closing?.length ?? 0), end]);
+		const first = /\n([ \t]*)\S/.exec(
+			source.slice(at.startTag?.endOffset, end),
+		)?.[1];
+		return {
+			line: at.startLine,
+			code: dedent(fence?.code ?? readCode(tag, outputs)),
+			attributes: tag.attrs.map(({ name, value }) => [name, value]),
+			saved: outputs.map((output) => readSaved(output, source)),
+			keep: outputs.some(
+				(output) => attribute(output, "data-keep") !== undefined,
+			),
+			places,
+			write(all) {
+				// Markdown ends HTML at a blank line, and reads deep indents as code.
+				const outside = indentAt(source, at.startOffset) ?? "";
+				const indent = codes ? "" : (first ?? `${outside}  `);
+				const text = all
+					.map((output) => {
+						const text = html(output, mdx);
+						// A <pre> keeps its spaces, so only the others can line up.
+						return indent && output.kind !== "text"
+							? text
+									.replace(/\n(?=<(?!\/(?:picture|div)>))/g, `\n  ${indent}`)
+									.replace(/\n(?=<)/g, `\n${indent}`)
+							: text;
+					})
+					.join(codes ? "\n\n" : `\n${indent}`);
+				if (existing || !text) return text;
+				if (closing === undefined)
+					return codes ? `\n\n${text}\n\n` : `\n${indent}${text}\n${outside}`;
+				const gap = codes && !/\n[ \t]*\n[ \t]*$/.test(source.slice(0, end));
+				return `${gap ? "\n" : ""}${indent}${text}\n${codes ? "\n" : ""}${closing}`;
+			},
+		};
+	});
+}
+
+// ---------- Markdown ----------
+
+function* nodes(node: Nodes): Generator<{ node: Nodes; after: Nodes[] }> {
+	if (!("children" in node)) return;
+	for (const [i, child] of node.children.entries()) {
+		yield { node: child, after: node.children.slice(i + 1) };
+		yield* nodes(child);
+	}
+}
+
+const span = ({ position }: Nodes): [number, number] => [
+	position?.start.offset ?? 0,
+	position?.end.offset ?? 0,
+];
+
+/** Covers a stretch of text, so nothing in it looks like HTML. */
+const cover = (text: string, [from, to]: [number, number]) =>
+	text.slice(0, from) +
+	text.slice(from, to).replace(/[^\n]/g, "x") +
+	text.slice(to);
+
+function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
+	// Settings at the top of a post aren't Markdown.
+	const front = /^---\n[\s\S]*?\n---(?:\n|$)/.exec(source)?.[0].length ?? 0;
+	const text = cover(source, [0, front]);
+	let hidden = text;
+	const codes: Code[] = [];
+	const fences: [Code, SourceBlock][] = [];
+	for (const { node, after } of nodes(fromMarkdown(text))) {
+		if (node.type !== "code" && node.type !== "inlineCode") continue;
+		const [from, to] = span(node);
+		hidden = cover(hidden, [from, to]);
+		if (node.type === "inlineCode") continue;
+		const code: Code = { from, to, code: node.value };
+		codes.push(code);
+		const fence = readFence(node.lang, node.meta);
+		if (!fence) continue;
+		const line = node.position?.start.line ?? 0;
+		if (fence.unknown.length > 0)
+			throw new Problem(
+				`The code block on line ${line} has ${fence.unknown[0]}, which isn't an attribute of Callie's.`,
+				"Check its spelling. The README lists them all.",
+			);
+		const outputs: Nodes[] = [];
+		for (const next of after) {
+			const saved =
+				(next.type === "code" && isOutput(next.lang)) ||
+				(next.type === "html" &&
+					/^<[^>]*\sslot=["']?output\b/.test(next.value));
+			if (!saved) break;
+			outputs.push(next);
+		}
+		// In a list or a quote, each line starts the way the code block's own does.
+		const lead = source
+			.slice(source.lastIndexOf("\n", from - 1) + 1, from)
+			.replace(/[^>\s]/g, " ");
+		const block: SourceBlock = {
+			line,
+			code: dedent(node.value),
+			attributes: fence.attributes,
+			saved: outputs.map((output) => {
+				if (output.type === "code") return { kind: "text", text: output.value };
+				const inside = "value" in output ? output.value : "";
+				const [element] = [
+					...elements(parse(inside, { sourceCodeLocationInfo: true })),
+				].filter((child) => attribute(child, "slot") === "output");
+				return element
+					? readSaved(element, inside)
+					: { kind: "html", html: inside };
+			}),
+			keep: outputs.some(
+				(output) =>
+					(output.type === "code" && /\bkeep\b/.test(output.meta ?? "")) ||
+					(output.type === "html" && /^<[^>]*\sdata-keep\b/.test(output.value)),
+			),
+			places: outputs.length > 0 ? outputs.map(span) : [[to, to]],
+			write(all) {
+				const text = all
+					.map((output) => markdown(output, mdx))
+					.join("\n\n")
+					.replace(/\n(.*)/g, (_, line) =>
+						line ? `\n${lead}${line}` : `\n${lead.trimEnd()}`,
+					);
+				if (outputs.length > 0 || !text) return text;
+				return `\n${lead.trimEnd()}\n${lead}${text}`;
+			},
+		};
+		fences.push([code, block]);
+	}
+	const tags = readTags(source, hidden, codes, mdx);
+	const alone = fences.filter(([code]) => !code.inTag);
+	return [...tags, ...alone.map(([, block]) => block)].sort(
+		(a, b) => a.line - b.line,
+	);
+}
+
+/** Finds the blocks in a file. Its lines have to end with \n alone. */
+export function readBlocks(name: string, source: string): SourceBlock[] {
+	return isMarkdown(name)
+		? readMarkdown(source, name.endsWith(".mdx"))
+		: readTags(source, source);
+}
+
+/** A block as HTML, for a page of its own. */
+export function blockTag({ attributes, code }: SourceBlock): string {
+	const written = attributes.map(
+		([name, value]) => ` ${name}="${quote(value)}"`,
+	);
+	return `<callie-py${written.join("")}><pre><code>
+${escapeText(code)}</code></pre></callie-py>`;
+}
+
+/** The file's text with new outputs in some of its blocks. */
+export function writeBlocks(
+	source: string,
+	changes: Map<SourceBlock, Output[]>,
+): string {
+	const edits = [...changes].flatMap(([block, outputs]) =>
+		block.places.map(([from, to], i) => ({
+			// Without its output, a block doesn't keep the blank lines before it.
+			from:
+				i === 0 && outputs.length > 0
+					? from
+					: from - (/\s*$/.exec(source.slice(0, from))?.[0].length ?? 0),
+			to,
+			text: i === 0 ? block.write(outputs) : "",
+			old: source.slice(from, to),
+		})),
+	);
+	let text = source;
+	// There's nothing to take out where there was no output.
+	for (const { from, to, text: written, old } of edits.sort(
+		(a, b) => b.from - a.from,
+	))
+		if (written || old.trim())
+			text = text.slice(0, from) + written + text.slice(to);
+	return text;
+}
