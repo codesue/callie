@@ -60,15 +60,7 @@ test("the figure on the page draws again, the same size", async ({ page }) => {
 	);
 });
 
-test("what the demo gives you to copy looks and runs the same", async ({
-	page,
-	browserName,
-}) => {
-	test.skip(
-		browserName !== "chromium",
-		"Only Chromium can grant clipboard access.",
-	);
-	await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+test("the HTML the demo shows looks and runs the same", async ({ page }) => {
 	// Colors don't fade from one to the next, so there's no halfway to catch.
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	const look = (selector: string) =>
@@ -95,11 +87,18 @@ test("what the demo gives you to copy looks and runs the same", async ({
 		await choose(page, ...choices);
 		await page.mouse.move(0, 0);
 		const shown = await look("#example-text");
-		await page
-			.getByRole("region", { name: "What you'd write" })
-			.getByRole("button", { name: "Copy" })
-			.click();
-		const html = await page.evaluate(() => navigator.clipboard.readText());
+		// Its Python stops after the first line, so the rest comes from the block.
+		const code = await page
+			.locator("#example-text")
+			.evaluate((block) => (block as CalliePy).code);
+		const [first, ...rest] = code
+			.replaceAll("&", "&amp;")
+			.replaceAll("<", "&lt;")
+			.replace(/^(?=.)/gm, "  ")
+			.split("\n");
+		const written = await page.locator("#written").textContent();
+		expect(written).toContain(`${first}\n  …\n`);
+		const html = `${written}`.replace("  …", () => rest.join("\n"));
 		const saved = await page
 			.locator("#example-text [slot=output]")
 			.textContent();
@@ -118,6 +117,20 @@ test("what the demo gives you to copy looks and runs the same", async ({
 		const printed = await block.locator(".output").innerText();
 		expect(printed.trimEnd()).toBe(saved);
 	}
+});
+
+test("the demo's HTML lines up with the controls and the block", async ({
+	page,
+}) => {
+	await page.goto(PAGE);
+	const edges = async (selector: string) => {
+		const box = await page.locator(selector).boundingBox();
+		if (!box) throw new Error(`${selector} isn't on the page.`);
+		return { left: box.x, right: box.x + box.width };
+	};
+	const html = await edges(".write pre");
+	expect(html.left).toBeCloseTo((await edges(".controls .tabs")).left, 0);
+	expect(html.right).toBeCloseTo((await edges("#example-text")).right, 0);
 });
 
 test("the demo works with only a keyboard", async ({ page }) => {

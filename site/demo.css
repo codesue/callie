@@ -176,22 +176,17 @@
 	margin-block-start: 0;
 }
 
+/* Its edges line up with the controls on one side and the block on the other. */
 .write {
 	grid-area: write;
-	position: relative;
+	padding: var(--space-5);
 	border-block-start: var(--border);
 }
 
 .write pre {
-	padding: var(--space-5);
+	margin: 0;
 	font-size: 0.8125rem;
 	line-height: 1.65;
-	border: 0;
-	border-radius: 0;
-}
-
-.write pre:focus-visible {
-	outline-offset: -2px;
 }
 
 /* A line that's new since the last choice glows for a moment. */
@@ -203,21 +198,6 @@
 	from {
 		background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
 	}
-}
-
-#copy {
-	position: absolute;
-	inset-block-start: var(--space-2);
-	inset-inline-end: var(--space-2);
-	font-size: var(--text-small);
-	color: var(--ink-muted);
-	background: var(--surface);
-	border: 0;
-}
-
-#copy:hover {
-	color: var(--ink);
-	text-decoration: underline;
 }
 
 @media (max-width: 52rem) {
@@ -232,20 +212,14 @@
 }
 
 @media (max-width: 36rem) {
-	.controls,
-	.stage,
-	.write pre {
+	.controls {
 		padding: var(--space-4);
 	}
 
 	/* The widest line of saved output fits at 360px. */
-	.stage {
+	.stage,
+	.write {
 		padding: var(--space-3);
-	}
-
-	/* Copy sits above the HTML here, not beside it. */
-	.write pre {
-		padding-block-start: var(--space-7);
 	}
 }
 

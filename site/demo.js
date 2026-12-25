@@ -1,15 +1,14 @@
 // The demo on Callie's page. Each choice changes the block the way the HTML
-// under it says to, so what you copy is what you saw.
+// under it says to.
 
 const demo = document.getElementById("demo");
 const controls = demo.querySelector(".controls");
 const stage = demo.querySelector(".stage");
 const write = demo.querySelector(".write");
 const written = document.getElementById("written");
-const copy = document.getElementById("copy");
 
 const SIZES = {
-	text: "Python is a 6 MB download.",
+	text: "This one only needs Python.",
 	figure: "NumPy and Matplotlib add 13 MB.",
 	pytorch:
 		"PyTorch adds 47 MB. It's an unofficial build, so call it an experiment.",
@@ -24,7 +23,7 @@ const ACCENTS = {
 	plum: "light-dark(#844c9e, #cda6dd)",
 };
 
-/** The CSS files in looks/, which are also what you'd copy. */
+/** The CSS files in looks/, which are also what you'd write. */
 const LOOKS = { "": "" };
 for (const name of ["docs", "bare"]) {
 	const response = await fetch(`looks/${name}.css`);
@@ -54,9 +53,6 @@ function html(block, css, code) {
 		.filter(Boolean)
 		.join("\n\n");
 }
-
-/** The HTML that Copy gives you. The page leaves out all but the code's first line. */
-let whole = "";
 
 /** Shows the HTML, and lights up the lines that weren't there before. */
 function show(text) {
@@ -94,7 +90,7 @@ function update() {
 		else block.removeAttribute("theme");
 		if (block.hidden) continue;
 		const code = block.querySelector("pre code").textContent.trim();
-		whole = html(block, css, code);
+		// The first line stands in for the rest, which is right above it.
 		show(html(block, css, `${code.split("\n", 1)}\n…`));
 	}
 }
@@ -102,16 +98,9 @@ function update() {
 for (const input of controls.querySelectorAll("[name=look]"))
 	input.parentElement.querySelector("small").textContent = input.value
 		? `${lines(LOOKS[input.value])} lines of CSS`
-		: "no CSS";
+		: "no added CSS";
 
 controls.addEventListener("change", update);
-copy.addEventListener("click", async () => {
-	await navigator.clipboard.writeText(whole);
-	copy.textContent = "Copied";
-	setTimeout(() => {
-		copy.textContent = "Copy";
-	}, 2000);
-});
 
 controls.hidden = write.hidden = false;
 update();

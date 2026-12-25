@@ -114,10 +114,10 @@ A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` prope
 
 ### Guides
 
-- [Theming](docs/theming.md), to change how a block looks.
-- [Runtimes](docs/runtimes.md), for packages, PyTorch, Jupyter, Binder, and security policies.
-- [Moving from io-repl](docs/moving-from-io-repl.md), if you used Callie's predecessor.
-- [Decisions](docs/decisions.md), for why it works the way it does.
+- [Theming](docs/theming.md): change a color or two, or start from scratch.
+- [Runtimes](docs/runtimes.md): add packages, try PyTorch, or run the code on a Jupyter or Binder server.
+- [Moving from io-repl](docs/moving-from-io-repl.md): what to rename, if you used Callie's predecessor.
+- [Decisions](docs/decisions.md): why it works the way it does.
 
 ## Limits
 
