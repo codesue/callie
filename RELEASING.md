@@ -16,8 +16,6 @@ bartleby add github
 
 npm can't trust a workflow until the package exists, so we publish the first version to npm by hand. `bartleby release` prints the command. Pushing the tag still starts the workflow, and its npm job fails for that version.
 
-The Install sections of `README.md` and `site/index.md` say that Callie isn't on npm yet. After you set the version, change both to install it from npm or load it from the CDN. Commit them with the release.
-
 ## After the first release
 
 Before the next release, set up trusted publishing and approval for npm. [Set up publishing to npm and PyPI](https://github.com/codesue/bartleby/blob/main/docs/publishing.md#set-up-npm) has the steps.

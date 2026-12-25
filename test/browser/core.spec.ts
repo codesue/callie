@@ -664,8 +664,7 @@ test("the README's whole page works, and fits a phone", async ({
 		"utf8",
 	);
 	const html = /```html\n(<!DOCTYPE html>[\s\S]*?)```/.exec(readme)?.[1] ?? "";
-	// Before the first release the page loads a copy, and after it, the CDN.
-	const script = /src="(callie\/|https:\/\/cdn\S*\/dist\/)callie\.js"/;
+	const script = /src="https:\/\/cdn\S*\/dist\/callie\.js"/;
 	expect(html).toMatch(script);
 	const context = await browser.newContext({
 		viewport: { width: 360, height: 740 },

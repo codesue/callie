@@ -41,6 +41,8 @@ it("gives the sizes that readers download", () => {
 it("names the versions that Callie uses", () => {
 	expect(said(/\b(31\d\.\d+\.\d+)(?![-.\w])/g)).toEqual([PYODIDE_VERSION]);
 	expect(said(/which is Python (\S+) compiled/g)).toEqual([lock.info.python]);
+	// test:packed checks that the README's is the one being released.
+	expect(said(/npm\/@codesue\/callie@([^/]+)\//g)).toHaveLength(1);
 });
 
 it("has a page or a heading behind every link to this repo", () => {
@@ -52,16 +54,11 @@ it("has a page or a heading behind every link to this repo", () => {
 				.replaceAll(" ", "-"),
 		);
 	const here = "https://github.com/codesue/callie";
-	const raw =
-		"https://raw.githubusercontent.com/codesue/callie/refs/heads/main/";
 	let links = 0;
 	for (const file of DOCS) {
 		const text = read(file).replace(/^( *)(`{3,}).*?^\1\2$/gms, "");
 		for (const [, to = ""] of text.matchAll(/(?:\]\(|href=")([^)"\s]+)/g)) {
-			const own = to
-				.replace(raw, "/")
-				.replace(here, "")
-				.replace(/^\/blob\/main\//, "/");
+			const own = to.replace(here, "").replace(/^\/blob\/main\//, "/");
 			if (/^https?:/.test(own) || /^\/(issues|releases)/.test(own)) continue;
 			const [name = "", anchor] = own.split("#");
 			const target = own.startsWith("/")

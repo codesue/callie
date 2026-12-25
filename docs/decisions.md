@@ -150,7 +150,7 @@ The other way needs no change to Bartleby. A project runs its own script before 
 - **After the demo, each feature gets a section that looks different.** The page once had eight blocks in a row, and Suzen said that was too much. Then it had only a demo, and that was too little. So there's a Markdown file beside its post, two blocks that share variables, and a list of commands.
 - **The demo starts without output.** Pressing Run shows something new that way. Suzen picked it over a saved output, which showed the same thing twice. The blocks below keep theirs.
 - **The number to change in the demo is `nights`.** The orbits are facts, so a reader who changes one only makes it wrong. How long to watch is up to them. The other way is an example with made-up numbers.
-- **The steps link to their HTML instead of showing it.** It's in the page's own source. Two short tags used to be above the blocks, and Suzen took them out because the link was enough.
+- **The steps don't show how they're written.** The page had two short tags there, and then a link to its source. Suzen found both awkward. The README shows how to share variables.
 - **The size of each download is beside the demo's tabs.** It was in the text above, which tried to say too much. A photo stands in for 6 MB, because few people know how much that is.
 - **The demo shows the HTML for what you pick, and a test runs it on an empty page.** It has to look and run the same there.
 - **That HTML is always in view, with no Copy button.** The demo is for trying Callie, so seeing the block and its HTML together matters more than copying. Its edges line up with the controls and the block. A tab was a close second.
@@ -159,6 +159,7 @@ The other way needs no change to Bartleby. A project runs its own script before 
 ### The guides
 
 - **Each guide has one job.** The writing guide covered Markdown and the command, so now each has a guide of its own. How to install Callie is only in the README, and the guides link to it.
+- **The docs install Callie from npm, even before it's there.** Suzen asked for that, so the release doesn't have to change them. Until then, the npm command and the CDN's address don't work.
 - **A test checks the docs' sizes, versions, and links.** So none of them can go out of date without anyone noticing.
 
 ### Working on the project

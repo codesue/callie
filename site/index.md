@@ -46,8 +46,6 @@ Ganymede 4.04</samp></pre>
 
 </callie-py>
 
-With the plugin, write `python run session=orbits`. This page uses tags, which you can see in [its source](https://raw.githubusercontent.com/codesue/callie/refs/heads/main/site/index.md).
-
 ## Notebooks
 
 Already have a Jupyter notebook? The `callie` command turns it into a post, and keeps the output up to date.
@@ -60,7 +58,17 @@ Already have a Jupyter notebook? The `callie` command turns it into a post, and 
 
 ## Install
 
-Callie isn't on npm yet. For now, build it from [the repo](https://github.com/codesue/callie) and put its `dist/` folder on your site as `callie/`. [The README](https://github.com/codesue/callie#install) has the steps.
+Load Callie from a CDN by adding this line to your page:
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
+```
+
+Or, if your site has a build step, install Callie from npm, then import `@codesue/callie` in a script:
+
+```sh
+npm install @codesue/callie
+```
 
 <ul class="guides">
 <li><a href="https://github.com/codesue/callie#usage">Usage</a><span>Write a block, save its output, or share variables between blocks.</span></li>

@@ -45,7 +45,7 @@ const isPage = (file: string) => /\.html?$/i.test(file);
 
 /** A release loads Callie from a CDN, and until then the page needs a copy. */
 const RELEASED = !pack.version.includes("-");
-export const SCRIPT = RELEASED
+const SCRIPT = RELEASED
 	? `https://cdn.jsdelivr.net/npm/${pack.name}@${pack.version}/dist/callie.js`
 	: "callie/callie.js";
 

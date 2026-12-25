@@ -16,24 +16,7 @@ With Callie, you stay on the page. Press Run, change a number, and press Run aga
 
 ### Make a page
 
-Callie isn't on npm yet. For now, build it from this repo with Node 22.18 or later:
-
-```sh
-git clone https://github.com/codesue/callie.git
-cd callie
-npm ci
-npm run build
-```
-
-Make a folder for your page, and copy Callie's `dist/` folder into it as `callie/`:
-
-```sh
-mkdir ../moons
-cp -R dist ../moons/callie
-cd ../moons
-```
-
-Save this page there, as `index.html`:
+Save this page as `index.html`, in a folder of its own:
 
 ```html
 <!DOCTYPE html>
@@ -41,7 +24,7 @@ Save this page there, as `index.html`:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Moons</title>
-<script type="module" src="callie/callie.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
 
 <callie-py>
   days = 16.689
@@ -49,7 +32,7 @@ Save this page there, as `index.html`:
 </callie-py>
 ```
 
-Then start a server in the same folder, because browsers don't run a page like this one when it's open as a file:
+Then start a server in that folder, because browsers don't run a page like this one when it's open as a file:
 
 ```sh
 python3 -m http.server
@@ -57,18 +40,14 @@ python3 -m http.server
 
 Open <http://localhost:8000> and press Run. The first time, Python takes a few seconds to download. Then the block says `Callisto goes around 22 times a year`.
 
-Once a version is out, you can load Callie from a CDN instead of copying it:
-
-```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@codesue/callie@0.1.0/dist/callie.js"></script>
-```
+To serve Callie yourself instead, copy the npm package's `dist/` folder to your site and load `callie.js` from there. Keep its files together, because `callie.js` loads the others when it needs them.
 
 ### Install with npm
 
-If your site has a build step, install Callie in its folder. Until Callie is on npm, use the path to the copy you built:
+If your site has a build step, install Callie in its folder:
 
 ```sh
-npm install ../callie
+npm install @codesue/callie
 ```
 
 Then import it in a script that runs on the page. In Astro, [the integration](docs/markdown.md#in-astro) does that for you.
