@@ -19,11 +19,10 @@ export default defineConfig({
 	timeout: 90_000,
 	expect: { timeout: 20_000 },
 	fullyParallel: true,
-	// Each test starts its own Python, which keeps a core busy.
 	// Starting Python keeps a core busy, and GitHub's runners have two.
 	workers: CI ? 1 : 3,
-	forbidOnly: Boolean(process.env.CI),
-	reporter: process.env.CI ? [["github"], ["list"]] : "list",
+	forbidOnly: Boolean(CI),
+	reporter: CI ? [["github"], ["list"]] : "list",
 	use: {
 		baseURL: "http://localhost:4173",
 		actionTimeout: 15_000,

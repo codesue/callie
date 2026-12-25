@@ -36,7 +36,7 @@ import {
 	writeBlocks,
 } from "./source.ts";
 
-export interface SaveOptions {
+interface SaveOptions {
 	files: string[];
 	check: boolean;
 	page?: string | undefined;

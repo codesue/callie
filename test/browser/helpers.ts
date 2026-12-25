@@ -36,7 +36,6 @@ export interface PageOptions {
 }
 
 const HERE = "http://localhost:4173";
-export const OTHER = "http://localhost:4174";
 
 /** Opens a page with this in its body, as if an author had written it. */
 export async function open(

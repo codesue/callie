@@ -21,4 +21,4 @@ To try it from this repo:
 3. Press Run, then agree to send the code. After 15 minutes, Callie gives up waiting, but Binder keeps building, so press Run again.
 4. Check that the output says `2.16.0+cpu` and shows a loss near zero.
 
-On mybinder.org, the first run took 4 minutes, and 3 of them were the build. Running the block again took about a second. A small training run and a figure used at most 381 MB of memory, and a server has at least 1 GB.
+On mybinder.org, the first run took 3.5 minutes, and 2.5 of them were the build. Running the block again took 1.5 seconds. A small training run and a figure used at most 381 MB of memory, and a server has at least 1 GB.

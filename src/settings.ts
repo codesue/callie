@@ -10,7 +10,7 @@ export type Place =
 	| { kind: "binder"; url: string; repo: string; host: string };
 
 /** An attribute on the block, or the page's <meta name="callie-NAME">. */
-export function setting(block: Element, name: string): string | undefined {
+function setting(block: Element, name: string): string | undefined {
 	const meta = document.querySelector(`meta[name="callie-${name}"]`);
 	return (
 		block.getAttribute(name)?.trim() ||
