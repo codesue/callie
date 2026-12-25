@@ -18,6 +18,12 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import AxeBuilder from "@axe-core/playwright";
 import { type Browser, chromium } from "@playwright/test";
+import {
+	escapeText,
+	type Output,
+	readBlocks,
+	writeBlocks,
+} from "../src/cli/source.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const run = promisify(execFile);
@@ -29,6 +35,47 @@ function check(what: string, found: unknown, expected: unknown): void {
 			`${what}: found ${JSON.stringify(found)}, expected ${JSON.stringify(expected)}`,
 		);
 	console.log(`${what}: ${JSON.stringify(found)}`);
+}
+
+/** Text that means something else in Markdown, in MDX, or to Astro's own fixes. */
+const AWKWARD = `x
+
+  - "two" -- three...
+    # *a* _b_ \`c\` [d](e) ~~f~~
+{1: '<b>&amp;'} \\n https://example.com`;
+const CELL = "*a* \"b\" -- _c_ {d} <e> & 'f'";
+
+/** An MDX page with that text saved in its blocks, the way callie save writes it. */
+function awkwardPage(): string {
+	const source = `---
+layout: ../layouts/Page.astro
+title: Awkward
+---
+
+<callie-py>
+
+\`\`\`python
+1
+\`\`\`
+
+</callie-py>
+
+\`\`\`python run rich-output
+2
+\`\`\`
+`;
+	const [first, second] = readBlocks("awkward.mdx", source);
+	if (!first || !second) throw new Error("There should be two blocks.");
+	const cell = escapeText(CELL);
+	const html = `<table>\n<tbody>\n<tr>\n<td>${cell}</td>\n<td>g<br>- h</td>\n</tr>\n</tbody>\n</table>`;
+	const outputs = new Map<typeof first, Output[]>([
+		[first, [{ kind: "text", text: AWKWARD }]],
+		[second, [{ kind: "html", html }]],
+	]);
+	const written = writeBlocks(source, outputs);
+	const read = readBlocks("awkward.mdx", written).map(({ saved }) => saved);
+	check("Awkward text reads back the same", read, [...outputs.values()]);
+	return written;
 }
 
 const astro = (processor: string) =>
@@ -83,6 +130,17 @@ async function tryPages(browser: Browser, processor: string): Promise<void> {
 			`${processor}: the figure without JavaScript`,
 			await still.getByAltText("A square").isVisible(),
 			true,
+		);
+		await still.goto(`${home}awkward/`);
+		check(
+			`${processor}: awkward text in MDX`,
+			await still.locator("callie-py samp").textContent(),
+			AWKWARD,
+		);
+		check(
+			`${processor}: an awkward table in MDX`,
+			await still.locator("callie-py td").allTextContents(),
+			[CELL, "g- h"],
 		);
 		await quiet.close();
 
@@ -186,6 +244,7 @@ try {
 	});
 	console.log("Astro's types accept the integration");
 
+	await writeFile(path.join(site, "src/pages/awkward.mdx"), awkwardPage());
 	const processors = ["satteri", "remark"];
 	// They share a cache folder, so one at a time.
 	for (const processor of processors) await astro(processor);

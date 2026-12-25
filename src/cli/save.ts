@@ -18,8 +18,10 @@ import {
 	addressFrom,
 	blankPage,
 	PUBLIC,
+	rootOf,
 	type Server,
 	serve,
+	topsOf,
 } from "./server.ts";
 import {
 	blockTag,
@@ -113,7 +115,7 @@ export async function save(options: SaveOptions): Promise<boolean> {
 			const root = path.resolve(
 				options.root ??
 					(page
-						? path.dirname(page)
+						? await rootOf(page)
 						: inside
 							? process.cwd()
 							: path.dirname(file)),
@@ -154,6 +156,8 @@ export async function save(options: SaveOptions): Promise<boolean> {
 
 /** One file: its blocks, its page, and its figures. */
 class FileWork {
+	/** New figure files that any file has picked a name for. */
+	static readonly #taken = new Set<string>();
 	/** What happened to each block, to print when they're all done. */
 	readonly report: string[] = [];
 	readonly #file: string;
@@ -258,6 +262,12 @@ class FileWork {
 			} else if (!run || problem) {
 				this.#say(block, `not saved: ${problem?.trim()}`);
 				results.push("problem");
+			} else if (block.inText && run.shown.length > 0) {
+				this.#say(
+					block,
+					"not saved: it's in a paragraph, which can't hold its output. Put the tag on lines of its own, outside the paragraph.",
+				);
+				results.push("problem");
 			} else {
 				const { outputs, files, change } = await this.#compare(
 					light.page,
@@ -267,9 +277,15 @@ class FileWork {
 				);
 				if (!change) this.#say(block, "up to date");
 				else if (this.#check) this.#say(block, `out of date. ${change}`);
-				else if (outputs.length > 0)
-					this.#say(block, `saved ${describe(outputs)}`);
-				else this.#say(block, "took out its output, because it shows nothing");
+				else if (outputs.length > 0) {
+					const count = (all: Output[]) => all.filter(isFigure).length;
+					const gone = count(block.saved) - count(outputs);
+					this.#say(
+						block,
+						`saved ${describe(outputs)}${gone > 0 ? `, and took out ${plural(gone, "figure")} that it doesn't show now` : ""}`,
+					);
+				} else
+					this.#say(block, "took out its output, because it shows nothing");
 				if (change) changes.set(block, outputs);
 				for (const [file, png] of files) pictures.set(file, png);
 				results.push(change ? "changed" : "same");
@@ -398,9 +414,17 @@ class FileWork {
 		const stem = path.basename(this.#file, path.extname(this.#file));
 		for (let i = 1; ; i++) {
 			const file = path.join(this.#folder, `${stem}-figure-${i}.png`);
-			const address = addressFrom(this.#file, file, this.#root);
-			if (this.#used.has(address) || (await kindOf(file))) continue;
+			const address = addressFrom(
+				this.#file,
+				file,
+				this.#root,
+				this.#given || isMarkdown(this.#file),
+			);
+			const exists = await kindOf(file);
+			if (exists || this.#used.has(address) || FileWork.#taken.has(file))
+				continue;
 			this.#used.add(address);
+			FileWork.#taken.add(file);
 			return address;
 		}
 	}
@@ -408,18 +432,20 @@ class FileWork {
 	/** The file behind an address in the page. */
 	async #fileOf(address: string): Promise<string> {
 		const name = decodeURIComponent(address.replace(/[?#].*$/, ""));
-		const places = [
-			...(this.#hasFolder
-				? [path.join(this.#folder, path.posix.basename(name))]
-				: []),
-			...(name.startsWith("/")
-				? ["", ...PUBLIC].map((folder) => path.join(this.#root, folder, name))
-				: [path.resolve(path.dirname(this.#file), name)]),
-		];
-		for (const place of places) if (await kindOf(place)) return place;
-		// A new one goes where its folder already is.
-		for (const place of places)
-			if ((await kindOf(path.dirname(place))) === "folder") return place;
+		// A figure missing from the source shouldn't hide behind a built copy.
+		const [first = [], ...others] = name.startsWith("/")
+			? topsOf(this.#file, this.#root).map((top) =>
+					["", ...PUBLIC].map((folder) => path.join(top, folder, name)),
+				)
+			: [[path.resolve(path.dirname(this.#file), name)]];
+		if (this.#hasFolder)
+			first.unshift(path.join(this.#folder, path.posix.basename(name)));
+		for (const places of [first, ...others]) {
+			for (const place of places) if (await kindOf(place)) return place;
+			// A new one goes where its folder already is.
+			for (const place of places)
+				if ((await kindOf(path.dirname(place))) === "folder") return place;
+		}
 		throw new Problem(
 			`${this.#file} uses ${address}, and there's no folder for it.`,
 			"Create the folder, or name one with --figures.",

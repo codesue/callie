@@ -21,13 +21,45 @@ const TYPES: Record<string, string> = {
 /** Where site builders keep files that they copy to the top of the site. */
 export const PUBLIC = ["public", "static"];
 
-/** What a page calls a file in its site. */
-export function addressFrom(page: string, file: string, root: string): string {
-	const inRoot = path.relative(root, file).split(path.sep);
-	const names = PUBLIC.includes(inRoot[0] ?? "")
-		? ["", ...inRoot.slice(1)]
-		: path.relative(path.dirname(path.resolve(page)), file).split(path.sep);
-	return names.map(encodeURIComponent).join("/");
+/** Whether a file is in a folder, at any depth. */
+const isIn = (folder: string, file: string) =>
+	!path.relative(folder, path.resolve(file)).startsWith("..");
+
+/** Where an address that starts at the top of a site can lead: its source, then the built one. */
+export const topsOf = (source: string, root: string) =>
+	isIn(root, source) ? [root] : [process.cwd(), root];
+
+/** What a page calls a file. Without a site builder, a page is served from where it is. */
+export function addressFrom(
+	page: string,
+	file: string,
+	root: string,
+	built: boolean,
+): string {
+	for (const top of built ? topsOf(page, root) : []) {
+		const [first = "", ...names] = path.relative(top, file).split(path.sep);
+		if (PUBLIC.includes(first))
+			return `/${names.map(encodeURIComponent).join("/")}`;
+	}
+	const names = path.relative(path.dirname(path.resolve(page)), file);
+	return names.split(path.sep).map(encodeURIComponent).join("/");
+}
+
+/** The top folder of the site that a built page is in, which has the files it loads. */
+export async function rootOf(page: string): Promise<string> {
+	const folder = path.dirname(path.resolve(page));
+	const html = await readFile(page, "utf8");
+	const names = [
+		...html.matchAll(/\s(?:src|href)=["']?\/([^"'\s>/?#][^"'\s>?#]*\.\w+)/gi),
+	]
+		.map(([, name = ""]) => decodeURIComponent(name))
+		.filter((name) => !/\.html?$/i.test(name));
+	for (let top = folder; ; top = path.dirname(top)) {
+		for (const name of names)
+			if (await readFile(path.join(top, name)).catch(() => undefined))
+				return top;
+		if (top === path.dirname(top)) return folder;
+	}
 }
 
 /** The files a page loads, next to the folder that has the command. */

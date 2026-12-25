@@ -23,7 +23,6 @@ import {
 	html,
 	markdown,
 	type Output,
-	quote,
 	startTag,
 } from "./source.ts";
 
@@ -84,7 +83,7 @@ export async function importNotebook(options: ImportOptions): Promise<true> {
 			`${name}-figure-${pictures.size + 1}.${picture.type}`,
 		);
 		pictures.set(file, picture);
-		return addressFrom(to, path.resolve(file), process.cwd());
+		return addressFrom(to, path.resolve(file), process.cwd(), !isPage(to));
 	};
 	const writer = new Writer(isPage(to), options.tags, name, add);
 	const text = writer.write(cells);
@@ -126,7 +125,7 @@ export async function importNotebook(options: ImportOptions): Promise<true> {
 		);
 	if (writer.blocks > 0)
 		console.log(
-			`To check that each block runs in a browser, and draw its figures in your page's colors:\n  npx callie save ${/\s/.test(shown) ? `"${shown}"` : shown}`,
+			`To check that each block runs in a browser, and draw its figures in your page's colors:\n  npx ${pack.name} save ${/\s/.test(shown) ? `"${shown}"` : shown}`,
 		);
 	return true;
 }
@@ -291,7 +290,7 @@ const top = (title: string) => `<!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>${quote(escapeText(title))}</title>
+<title>${escapeText(title)}</title>
 <script type="module" src="${SCRIPT}"></script>
 <style>
   :root { color-scheme: light dark; background: Canvas; }

@@ -158,7 +158,8 @@ const IN_PYODIDE = new Set(Object.values(PACKAGES).map(plainName));
 
 /** The modules that some code imports. */
 function* imports(code: string): Generator<string> {
-	for (const line of code.split("\n")) {
+	// Another statement can come before it on its line, as in "import os; import numpy".
+	for (const line of code.split(/[\n;]|:\s/)) {
 		const [, from] = /^\s*from\s+([\w.]+)\s+import\b/.exec(line) ?? [];
 		if (from) yield from;
 		const [, list] = /^\s*import\s+([\w., ]+)/.exec(line) ?? [];

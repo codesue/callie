@@ -7,6 +7,7 @@ import {
 	type DefaultTreeAdapterTypes,
 	defaultTreeAdapter,
 	parse,
+	parseFragment,
 } from "parse5";
 import { isOutput, readFence } from "../fence.ts";
 import { dedent } from "../text.ts";
@@ -35,6 +36,8 @@ export interface SourceBlock {
 	saved: Output[];
 	/** The author marked the saved output to stay as it is. */
 	keep: boolean;
+	/** It's in a paragraph, which ends where a <pre> starts, so output can't go in it. */
+	inText: boolean;
 	/** Where each saved output is now, or the one place where they'd go. */
 	places: [from: number, to: number][];
 	/** Turns outputs into text for the first place. */
@@ -50,18 +53,58 @@ export const escapeText = (text: string) =>
 export const quote = (text: string) =>
 	text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
-/** The HTML for one saved output. MDX closes every tag, and reads braces as code. */
+/** Words and numbers, which mean the same in Markdown as in HTML. */
+const PLAIN = /^[\p{L}\p{N}]+(?:[ .,][\p{L}\p{N}]+)*$/u;
+
+/**
+ * Text for MDX, which reads what's between tags as Markdown. Anything more
+ * than words goes in a string, in braces, where only JavaScript reads it.
+ */
+const mdxText = (text: string) =>
+	PLAIN.test(text)
+		? text
+		: `{${JSON.stringify(text).replace(
+				/[<>&`]/g,
+				(mark) => `\\u00${mark.charCodeAt(0).toString(16)}`,
+			)}}`;
+
+/** HTML for MDX, which also wants every tag closed. */
+const mdxHtml = (html: string) =>
+	html.replace(
+		/<(br|col|hr)\b([^<>]*)>|(<[^<>"]*(?:"[^"]*"[^<>"]*)*>)|([^<]+)/g,
+		(all, empty, rest, _, text) => {
+			if (empty) return `<${empty}${rest} />`;
+			return text?.trim() ? mdxText(textOf(parseFragment(text))) : all;
+		},
+	);
+
+/** Undoes mdxText. An author's own braces can hold something else, which stays. */
+const unquote = (mdx: string, change = (text: string) => text) =>
+	mdx.replace(/\{("(?:[^"\\]|\\.)*")\}/g, (all, text) => {
+		try {
+			return change(JSON.parse(text));
+		} catch {
+			return all;
+		}
+	});
+
+/** Undoes mdxHtml. */
+const plainAgain = (mdx: string) =>
+	unquote(mdx, (text) =>
+		escapeText(text).replaceAll("\u00a0", "&nbsp;"),
+	).replace(/<(br|col|hr)\b([^<>]*?) ?\/>/g, "<$1$2>");
+
+/** The HTML for one saved output. */
 export function html(output: Output, mdx = false): string {
-	const safe = (text: string) =>
-		mdx ? text.replaceAll("{", "&#123;").replaceAll("}", "&#125;") : text;
 	const end = mdx ? " />" : ">";
 	if (output.kind === "text") {
 		// Callie drops the first line break, so text that starts with one gets two.
 		const first = output.text.startsWith("\n") ? "\n" : "";
-		return `<pre slot="output"><samp>${first}${safe(escapeText(output.text))}</samp></pre>`;
+		const text = first + output.text;
+		return `<pre slot="output"><samp>${mdx ? mdxText(text) : escapeText(text)}</samp></pre>`;
 	}
 	if (output.kind === "html")
-		return `<div slot="output">\n${safe(output.html)}\n</div>`;
+		return `<div slot="output">\n${mdx ? mdxHtml(output.html) : output.html}\n</div>`;
 	const { light, dark, alt, width, height } = output;
 	const size = width && height ? ` width="${width}" height="${height}"` : "";
 	const image = (slot: string) =>
@@ -115,10 +158,13 @@ const find = (root: Element, name: string) =>
 		: [...elements(root)].find((element) => element.tagName === name);
 
 /** Reads saved outputs the way a block does. */
-function readSaved(element: Element, source: string): Output {
+function readSaved(element: Element, source: string, mdx: boolean): Output {
 	const { tagName } = element;
-	if (/^(pre|samp|code)$/.test(tagName))
-		return { kind: "text", text: textOf(element).replace(/^\n|\s+$/g, "") };
+	if (/^(pre|samp|code)$/.test(tagName)) {
+		const written = textOf(element);
+		const text = mdx ? unquote(written) : written;
+		return { kind: "text", text: text.replace(/^\n|\s+$/g, "") };
+	}
 	const image = /^(img|picture)$/.test(tagName) && find(element, "img");
 	if (image) {
 		const dark = [...elements(element)].find(
@@ -137,8 +183,13 @@ function readSaved(element: Element, source: string): Output {
 	}
 	const { startTag, endTag } = element.sourceCodeLocation ?? {};
 	const inside = source.slice(startTag?.endOffset, endTag?.startOffset).trim();
-	return { kind: "html", html: inside };
+	return { kind: "html", html: mdx ? plainAgain(inside) : inside };
 }
+
+const inParagraph = (node: Node | null): boolean =>
+	node !== null &&
+	((isElement(node) && node.tagName === "p") ||
+		("parentNode" in node && inParagraph(node.parentNode)));
 
 /** The code inside a tag, as the block itself reads it. */
 function readCode(block: Element, outputs: Element[]): string {
@@ -175,6 +226,7 @@ function readTags(
 	hidden: string,
 	codes?: Code[],
 	mdx = false,
+	paragraphs: [from: number, to: number][] = [],
 ): SourceBlock[] {
 	const tags = [
 		...elements(parse(hidden, { sourceCodeLocationInfo: true })),
@@ -183,6 +235,17 @@ function readTags(
 		const at = tag.sourceCodeLocation;
 		if (!at) throw new Error("A <callie-py> has no place in its file.");
 		const end = at.endTag?.startOffset;
+		const inText =
+			inParagraph(tag) ||
+			paragraphs.some(
+				([from, to]) => from <= at.startOffset && at.startOffset < to,
+			);
+		const closed = source.includes("</callie-py>", at.startOffset);
+		if (end === undefined && inText && closed)
+			throw new Problem(
+				`The <callie-py> on line ${at.startLine} is in a paragraph, which can't hold its saved output.`,
+				"Put the tag on lines of its own, outside the paragraph.",
+			);
 		if (end === undefined)
 			throw new Problem(
 				`The <callie-py> on line ${at.startLine} has no closing tag.`,
@@ -209,7 +272,8 @@ function readTags(
 			line: at.startLine,
 			code: dedent(fence?.code ?? readCode(tag, outputs)),
 			attributes: tag.attrs.map(({ name, value }) => [name, value]),
-			saved: outputs.map((output) => readSaved(output, source)),
+			saved: outputs.map((output) => readSaved(output, source, mdx)),
+			inText,
 			keep: outputs.some(
 				(output) => attribute(output, "data-keep") !== undefined,
 			),
@@ -267,7 +331,9 @@ function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
 	let hidden = text;
 	const codes: Code[] = [];
 	const fences: [Code, SourceBlock][] = [];
+	const paragraphs: [number, number][] = [];
 	for (const { node, after } of nodes(fromMarkdown(text))) {
+		if (node.type === "paragraph") paragraphs.push(span(node));
 		if (node.type !== "code" && node.type !== "inlineCode") continue;
 		const [from, to] = span(node);
 		hidden = cover(hidden, [from, to]);
@@ -306,7 +372,7 @@ function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
 					...elements(parse(inside, { sourceCodeLocationInfo: true })),
 				].filter((child) => attribute(child, "slot") === "output");
 				return element
-					? readSaved(element, inside)
+					? readSaved(element, inside, mdx)
 					: { kind: "html", html: inside };
 			}),
 			keep: outputs.some(
@@ -314,6 +380,7 @@ function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
 					(output.type === "code" && /\bkeep\b/.test(output.meta ?? "")) ||
 					(output.type === "html" && /^<[^>]*\sdata-keep\b/.test(output.value)),
 			),
+			inText: false,
 			places: outputs.length > 0 ? outputs.map(span) : [[to, to]],
 			write(all) {
 				const text = all
@@ -328,7 +395,7 @@ function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
 		};
 		fences.push([code, block]);
 	}
-	const tags = readTags(source, hidden, codes, mdx);
+	const tags = readTags(source, hidden, codes, mdx, paragraphs);
 	const alone = fences.filter(([code]) => !code.inTag);
 	return [...tags, ...alone.map(([, block]) => block)].sort(
 		(a, b) => a.line - b.line,

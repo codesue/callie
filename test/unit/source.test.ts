@@ -126,9 +126,27 @@ it("fences text that has backticks in it", () => {
 it("writes tags that work in MDX", () => {
 	const source = "<callie-py>\n\n```python\n1\n```\n\n</callie-py>\n";
 	const written = write("a.mdx", source, [text("{1: 2}"), figure]);
-	expect(written).toContain("<samp>&#123;1: 2&#125;</samp>");
+	expect(written).toContain('<samp>{"{1: 2}"}</samp>');
 	expect(written).toContain('alt="Two &quot;waves&quot;" />');
 	expect(readBlocks("a.mdx", written)[0]?.saved[0]).toEqual(text("{1: 2}"));
+	expect(write("a.mdx", source, [text("Io 1.769")])).toContain(
+		"<samp>Io 1.769</samp>",
+	);
+});
+
+it("doesn't write output into a paragraph, which can't hold it", () => {
+	const inText = (name: string, source: string) =>
+		readBlocks(name, source).map((block) => block.inText);
+	const tag = "<callie-py>1</callie-py>";
+	expect(inText("a.html", `<p>Try ${tag}</p>${tag}`)).toEqual([true, false]);
+	expect(inText("a.md", `Try ${tag}\n\n<div>\n${tag}\n</div>\n`)).toEqual([
+		true,
+		false,
+	]);
+	const saved = `<p>\n<callie-py>1<pre slot="output">1</pre></callie-py></p>`;
+	expect(() => readBlocks("a.html", saved)).toThrow(
+		"The <callie-py> on line 2 is in a paragraph",
+	);
 });
 
 it("lines output up with the HTML around it", () => {

@@ -66,6 +66,13 @@ it("lists the packages that the code imports, by the names they install with", (
 	expect(cell?.notes).toEqual([]);
 });
 
+it("finds an import after another statement on its line", () => {
+	const [cell] = only(
+		code("import os; import pandas as pd\ntry: import scipy.stats"),
+	);
+	expect(cell?.packages).toEqual(["pandas", "scipy"]);
+});
+
 it("never guesses at a package it doesn't know", () => {
 	const [cell] = only(code("import helpers"));
 	expect(cell?.packages).toEqual([]);
@@ -269,4 +276,9 @@ it("never replaces a file", async () => {
 	await expect(convert(MOONS, "b.md")).rejects.toThrow("is already there");
 	expect(await readFile(picture, "utf8")).toBe("mine");
 	expect(await readdir(folder)).not.toContain("b.md");
+});
+
+it("names the page after the notebook's first heading", async () => {
+	const page = await convert(book([words("# Moons & <planets>")]), "a.html");
+	expect(page).toContain("<title>Moons &amp; &lt;planets&gt;</title>");
 });

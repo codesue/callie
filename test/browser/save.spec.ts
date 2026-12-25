@@ -3,6 +3,7 @@
 import { execFile } from "node:child_process";
 import {
 	cp,
+	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
@@ -214,6 +215,46 @@ test("runs the blocks on the page they belong to", async ({ site }) => {
 		/plain\.html doesn't load Callie, so its blocks can't run\.\nAdd Callie's script/,
 	);
 	expect(plain.code).toBe(2);
+});
+
+test("saves from a page that a site builder wrote", async ({ site }) => {
+	const code = "import matplotlib.pyplot as plt\nplt.plot([1, 2]);";
+	const at = (name: string) => path.join(site.folder, name);
+	for (const folder of ["src/pages", "public/pics", "dist/moons"])
+		await mkdir(at(folder), { recursive: true });
+	await cp(path.join(root, "dist"), at("dist/_astro"), { recursive: true });
+	await site.write("src/pages/moons.md", `\`\`\`python run\n${code}\n\`\`\`\n`);
+	await site.write(
+		"dist/moons/index.html",
+		`<!DOCTYPE html><title>Moons</title><a href="/index.html">Home</a>
+<script type="module" src="/_astro/callie.js"></script>
+<callie-py packages="matplotlib" ${PYODIDE}><pre><code>${code}</code></pre></callie-py>`,
+	);
+	const args = ["src/pages/moons.md", "--page", "dist/moons/index.html"];
+	const saved = await site.callie("save", ...args, "--figures", "public/pics");
+	expect(saved.said).toContain("1 block: 1 saved.");
+	expect(await site.read("src/pages/moons.md")).toContain(
+		'src="/pics/moons-figure-1.png"',
+	);
+	expect(await readdir(at("public/pics"))).toContain("moons-figure-1.png");
+	await cp(at("public/pics"), at("dist/pics"), { recursive: true });
+	const checked = await site.callie("save", "--check", ...args);
+	expect(checked.said).toContain("1 block: 1 up to date.");
+	// A copy in the built site doesn't hide that the file is gone.
+	await rm(at("public/pics/moons-figure-1.png"));
+	const gone = await site.callie("save", "--check", ...args);
+	expect(gone.said).toContain("/pics/moons-figure-1.png is missing.");
+	await site.callie("save", ...args);
+	expect(await readdir(at("public/pics"))).toContain("moons-figure-1.png");
+});
+
+test("doesn't save into a paragraph", async ({ site }) => {
+	const source = `<p>Try <callie-py ${PYODIDE}>print("hi")</callie-py></p>\n<script type="module" src="http://localhost:4173/dist/callie.js"></script>`;
+	await site.write("a.html", source);
+	const { code, said } = await site.callie("save", "a.html");
+	expect(said).toContain("a.html:1: not saved: it's in a paragraph");
+	expect(code).toBe(1);
+	expect(await site.read("a.html")).toBe(source);
 });
 
 const NOTEBOOK = JSON.stringify({

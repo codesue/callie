@@ -41,7 +41,8 @@ Options:
                     can be an address, such as http://localhost:4321/moons/, or
                     an HTML file.
   --figures FOLDER  Put new figures in this folder. The default is next to the file.
-  --root FOLDER     The top folder of your site. The default is where you are.
+  --root FOLDER     The top folder of your site. The default is where you are,
+                    or the folder that a built page loads its files from.
   -h, --help        Show this help.`;
 
 const IMPORT_HELP = `Usage: callie import [options] NOTEBOOK [FILE]
