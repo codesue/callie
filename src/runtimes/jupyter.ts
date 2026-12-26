@@ -228,7 +228,7 @@ export class JupyterRuntime implements Runtime {
 		const { signal } = host;
 		let failed = false;
 		const onEvent: OnEvent = (event) => {
-			if (event.kind === "error" || event.kind === "unavailable") failed = true;
+			if (/^(error|unavailable|interrupted)$/.test(event.kind)) failed = true;
 			host.onEvent(event);
 		};
 		let kernel: Kernel | undefined;

@@ -261,7 +261,8 @@ function ask(prompt: string, secret: boolean) {
 }
 
 function send(event: RunEvent): void {
-	if (/^(error|unavailable|cant-ask)$/.test(event.kind)) failed = true;
+	if (/^(error|unavailable|cant-ask|interrupted)$/.test(event.kind))
+		failed = true;
 	if (current >= 0) scope.postMessage({ type: "event", id: current, event });
 }
 

@@ -78,6 +78,13 @@ test("reports a run that shows more than Callie does", async ({ page }) => {
 	expect(problems.map(({ kind }) => kind)).toEqual(["cut"]);
 });
 
+test("reports code that interrupts itself as not done", async ({ page }) => {
+	await open(page, block("raise KeyboardInterrupt"));
+	const { result, problems } = await run(page);
+	expect(result).toBe("failed");
+	expect(problems.map(({ kind }) => kind)).toEqual(["interrupted"]);
+});
+
 test("reports a run that the reader stopped", async ({ page }) => {
 	await open(page, block("print('a')\nwhile True: pass"));
 	const report = run(page);

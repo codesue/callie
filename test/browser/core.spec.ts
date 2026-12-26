@@ -546,11 +546,13 @@ test("can be made and run from JavaScript", async ({ page }) => {
 
 test("says so when code interrupts itself", async ({ page }) => {
 	await open(page, block("print('hi')\nraise KeyboardInterrupt"));
-	const { run, output } = parts(page);
+	const { run, output, spoken } = parts(page);
+	const message = "The code itself interrupted this run before it finished.";
 	await run.click();
-	await expect(output).toHaveText(
-		"hi\nThe code itself interrupted this run before it finished.",
-	);
+	await expect(output).toHaveText(`hi\n${message}`);
+	await expect(spoken).toHaveText(message);
+	await expect(run).toBeVisible();
+	await expect(spoken).toHaveText(message);
 });
 
 test("shows everything printed before the code hangs", async ({ page }) => {

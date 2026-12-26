@@ -614,6 +614,7 @@ export class CalliePy extends Base {
 					const message = `${this.host ?? "The code itself"} interrupted this run before it finished.`;
 					this.#output.problems.push({ kind: "interrupted", message });
 					this.#output.note(message);
+					this.#speak(message);
 				}
 				break;
 			case "cant-ask":
