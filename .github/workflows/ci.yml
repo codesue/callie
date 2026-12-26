@@ -1,6 +1,6 @@
 # Checks every push to main and every pull request: formatting, types, unit
-# tests, Python tests, the packed npm package, and the browser tests in three
-# browsers.
+# tests, Python tests, the packed npm package, the browser tests in three
+# browsers, and a short test in Safari on a Mac.
 name: CI
 
 on:
@@ -69,6 +69,19 @@ jobs:
       - run: npm run test:browser
         env:
           CALLIE_BROWSERS: ${{ matrix.browser }}
+
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: sudo safaridriver --enable
+      - run: npm run test:safari
 
   packed:
     runs-on: ubuntu-latest

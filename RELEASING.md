@@ -22,7 +22,7 @@ Before the next release, set up trusted publishing and approval for npm. [Set up
 
 ## Check by hand
 
-The tests can't use a real phone, Safari, or a screen reader. [The ten-minute check](docs/checklist.md) covers those.
+The tests can't use a real phone or a screen reader, and they try only a few things in Safari. [The ten-minute check](docs/checklist.md) covers those.
 
 ## List what changed
 

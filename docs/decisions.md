@@ -167,5 +167,6 @@ The other way needs no change to Bartleby. A project runs its own script before 
 
 - **Straight to main, with no pull request.** Suzen offered this partway through. Notes that would have gone in the pull request are in a separate document.
 - **Firefox and WebKit are tested only in CI.** The machine Callie was built on had only Chromium.
+- **Safari gets a short test of its own, on a Mac.** Playwright can't open Safari, so `scripts/test-safari.ts` uses the driver that comes with it. WebKit still runs the whole suite, because the short one covers only what Safari is most likely to break.
 - **CI runs one browser test at a time.** Starting Python keeps a core busy, and with three at once some tests ran out of time.
 - **The Pages workflow is Bartleby's, but it runs `npm run site`.** The page needs Callie's own files next to it.

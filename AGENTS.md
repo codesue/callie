@@ -11,6 +11,7 @@ npm run format         # fix what those can fix
 npm test               # build, then unit tests
 npm run test:python    # test runner.py in ordinary Python
 npm run test:browser   # build, then browser tests in Chromium
+npm run test:safari    # build, then try blocks in Safari, on a Mac
 npm run test:packed    # install the packed package in a scratch project
 npm run test:astro     # install it in a small Astro site, and try its pages
 npm run dev            # build, then serve on http://localhost:4173/

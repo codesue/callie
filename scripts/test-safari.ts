@@ -1,0 +1,330 @@
+// Uses Callie in the real Safari on a Mac, the way a reader would. Playwright can't
+// open Safari, so this talks to safaridriver, which comes with it. Before the first
+// time, run: sudo safaridriver --enable
+
+import { type ChildProcess, spawn } from "node:child_process";
+import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const SITE = "http://localhost:4173";
+const DRIVER = "http://localhost:4445";
+
+/** In milliseconds. The first run on a page starts Python, which is slow on CI. */
+const PATIENCE = 60_000;
+
+/** The keys that WebDriver has numbers for. */
+const KEY = {
+	tab: "\uE004",
+	return: "\uE006",
+	shift: "\uE008",
+	end: "\uE010",
+};
+
+const ISOLATED = {
+	"cross-origin-opener-policy": "same-origin",
+	"cross-origin-embedder-policy": "require-corp",
+};
+
+/** The policy in docs/runtimes.md, for a site with its own copy of Pyodide. */
+const POLICY = {
+	"content-security-policy":
+		"script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; img-src 'self' data:",
+};
+
+// ---------- The browser ----------
+
+let session = "";
+
+async function ask(
+	method: string,
+	address: string,
+	body?: unknown,
+): Promise<unknown> {
+	const response = await fetch(DRIVER + address, {
+		method,
+		...(body ? { body: JSON.stringify(body) } : {}),
+	});
+	const { value } = (await response.json()) as {
+		value: { error?: string; message?: string } | null;
+	};
+	if (!response.ok) throw new Error(`${value?.error}: ${value?.message}`);
+	return value;
+}
+
+/** Runs JavaScript in the page. `all` is the page's blocks, and `at(i)` is what's in one. */
+function look<T>(script: string): Promise<T> {
+	return ask("POST", `${session}/execute/sync`, {
+		script: `const all = document.querySelectorAll("callie-py");
+const at = (index, part) => all[index].shadowRoot.querySelector(part);
+return ${script};`,
+		args: [],
+	}) as Promise<T>;
+}
+
+/** Looks until it sees what it should, and says what it saw if that never happens. */
+async function expect(script: string, wanted: string | boolean): Promise<void> {
+	const end = Date.now() + PATIENCE;
+	let seen: unknown;
+	do {
+		seen = await look(script);
+		if (seen === wanted) return;
+		await wait(100);
+	} while (Date.now() < end);
+	throw new Error(
+		`${script}\n  expected ${JSON.stringify(wanted)}\n  found    ${JSON.stringify(seen)}`,
+	);
+}
+
+/** Every word of a block's output, with any space between them. */
+const output = (index = 0) =>
+	`at(${index}, ".output").innerText.trim().replace(/\\s+/g, " ")`;
+const status = (index = 0) => `at(${index}, ".status").innerText.trim()`;
+
+/** Moves the mouse to part of a block, and clicks. */
+async function click(part: string, index = 0): Promise<void> {
+	const origin = await look(
+		`(at(${index}, "${part}").scrollIntoView({ block: "nearest" }), at(${index}, "${part}"))`,
+	);
+	await ask("POST", `${session}/actions`, {
+		actions: [
+			{
+				type: "pointer",
+				id: "mouse",
+				actions: [
+					{ type: "pointerMove", origin, x: 0, y: 0 },
+					{ type: "pointerDown", button: 0 },
+					{ type: "pointerUp", button: 0 },
+				],
+			},
+		],
+	});
+}
+
+/** Types these one after another. An array is keys pressed together. */
+async function type(...presses: (string | string[])[]): Promise<void> {
+	const actions = presses.flatMap((press) => {
+		const keys = typeof press === "string" ? [press] : press;
+		return [
+			...keys.map((value) => ({ type: "keyDown", value })),
+			...keys.toReversed().map((value) => ({ type: "keyUp", value })),
+		];
+	});
+	await ask("POST", `${session}/actions`, {
+		actions: [{ type: "key", id: "keyboard", actions }],
+	});
+}
+
+/** Opens a page with these blocks, each one a list of attributes and some code. */
+async function open(
+	blocks: [attributes: string, code: string][],
+	headers: Record<string, string> = {},
+): Promise<void> {
+	const escaped = (code: string) =>
+		code.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+	const html = `<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><title>Test page</title>
+<meta name="callie-pyodide-src" content="${SITE}/pyodide/">
+<script type="module" src="/dist/callie.js"></script>
+${blocks.map(([attributes, code]) => `<callie-py ${attributes}><pre><code>${escaped(code)}</code></pre></callie-py>`).join("\n")}
+<input id="after" aria-label="After the blocks">
+</html>`;
+	const kept = await fetch(`${SITE}/pages/`, {
+		method: "POST",
+		body: JSON.stringify({ html, headers }),
+	});
+	await ask("POST", `${session}/url`, { url: SITE + (await kept.text()) });
+	await expect("all.length > 0 && !!all[0].shadowRoot", true);
+}
+
+// ---------- What a reader does ----------
+
+const tests: Record<string, () => Promise<void>> = {
+	"runs code, then runs it again after an edit": async () => {
+		await open([["", "6 * 7"]]);
+		await click(".run");
+		await expect(output(), "42");
+		await click(".code");
+		await type(KEY.end, "0", [KEY.shift, KEY.return]);
+		await expect(output(), "420");
+		// Tab moves on, and never types a tab. Safari skips buttons unless a setting
+		// says not to, so it goes to Run or to the field after the block.
+		await type(KEY.tab);
+		await expect(
+			'!!all[0].shadowRoot.activeElement?.closest(".cm-editor")',
+			false,
+		);
+		await expect("all[0].code", "6 * 70");
+	},
+
+	"copies the code": async () => {
+		await open([["", "6 * 7"]]);
+		await click(".copy");
+		await expect(`at(0, ".spoken[role=status]").textContent`, "Copied.");
+	},
+
+	"stops a loop, again and again": async () => {
+		await open([
+			["", "while True: pass"],
+			["", "print('fine')"],
+		]);
+		for (let time = 0; time < 3; time++) {
+			await click(".run");
+			await expect("all[0].state", "running");
+			await wait(500);
+			await click(".run");
+			await expect(status(), "Stopped");
+			await click(".run", 1);
+			await expect(output(1), "fine");
+			await click(".reset", 1);
+		}
+	},
+
+	"hears about a request that fails": async () => {
+		await open([
+			[
+				"",
+				`from js import fetch
+from pyodide.code import run_js
+try:
+    await fetch("http://localhost:1/")
+except Exception as error:
+    print(type(error).__name__)
+try:
+    await run_js("import('http://localhost:1/moons.js')")
+except Exception as error:
+    print(type(error).__name__)`,
+			],
+			[
+				'packages="http://localhost:1/moons-1.0-py3-none-any.whl"',
+				"import moons",
+			],
+		]);
+		await click(".run");
+		await expect(output(), "JsException JsException");
+		await click(".run", 1);
+		await expect(
+			output(1),
+			"Couldn't download moons. Check your connection, then press Run to try again.",
+		);
+	},
+
+	"shows a figure and an HTML table under the documented policy": async () => {
+		await open(
+			[
+				[
+					'packages="matplotlib"',
+					"import matplotlib.pyplot as plt\nplt.plot([1, 2]);",
+				],
+				[
+					"rich-output",
+					"class Table:\n    def _repr_html_(self): return '<table><tr><td>Io</td></tr></table>'\nTable()",
+				],
+			],
+			POLICY,
+		);
+		await click(".run");
+		await expect('at(0, ".output img")?.naturalWidth > 0', true);
+		await click(".run", 1);
+		await expect(
+			'at(1, ".output iframe")?.contentDocument.body.innerText.trim() ?? ""',
+			"Io",
+		);
+	},
+
+	"asks a question, or says why it can't": async () => {
+		await open([["", 'name = input("Your name? ")\nprint("Hi,", name)']]);
+		const canWait = await look<boolean>('"Suspending" in WebAssembly');
+		await click(".run");
+		if (!canWait) {
+			await expect(
+				output(),
+				"input() can't ask questions in this browser. Try a newer one, or set the value in the code.",
+			);
+			return;
+		}
+		await expect('!!at(0, ".answer:focus")', true);
+		await type(..."Io", KEY.return);
+		await expect(output(), "Your name? Io Hi, Io");
+	},
+
+	"asks, stops, and keeps variables on an isolated page": async () => {
+		await open(
+			[
+				['session="moons"', 'name = input("Your name? ")'],
+				['session="moons"', "while True: pass"],
+				['session="moons"', "name"],
+			],
+			ISOLATED,
+		);
+		await expect("crossOriginIsolated", true);
+		await click(".run");
+		await expect('!!at(0, ".answer:focus")', true);
+		await type(..."Io", KEY.return);
+		await expect("all[0].state", "idle");
+		await click(".run", 1);
+		await expect("all[1].state", "running");
+		await wait(500);
+		await click(".run", 1);
+		await expect("all[1].state", "idle");
+		await click(".run", 2);
+		await expect(output(2), "'Io'");
+	},
+};
+
+// ---------- Running them ----------
+
+const started: ChildProcess[] = [];
+
+/** Starts a server and waits until it answers. */
+async function start(
+	command: string,
+	args: string[],
+	address: string,
+): Promise<void> {
+	const child = spawn(command, args, { cwd: root, stdio: "inherit" });
+	started.push(child);
+	let problem: Error | undefined;
+	child.on("error", (error) => {
+		problem = error;
+	});
+	for (let tries = 0; tries < 100; tries++) {
+		if (problem) throw problem;
+		if (await fetch(address).catch(() => undefined)) return;
+		await wait(100);
+	}
+	throw new Error(`${command} didn't start.`);
+}
+
+let failures = 0;
+try {
+	await start(
+		"node",
+		[path.join(root, "scripts/serve.ts")],
+		`${SITE}/dist/callie.js`,
+	);
+	await start("safaridriver", ["-p", "4445"], `${DRIVER}/status`);
+	const { sessionId, capabilities } = (await ask("POST", "/session", {
+		capabilities: { alwaysMatch: { browserName: "safari" } },
+	})) as { sessionId: string; capabilities: Record<string, string> };
+	session = `/session/${sessionId}`;
+	console.log(`Safari ${capabilities.browserVersion}`);
+	for (const [name, test] of Object.entries(tests)) {
+		const from = Date.now();
+		try {
+			await test();
+			console.log(`✓ ${name} (${((Date.now() - from) / 1000).toFixed(1)}s)`);
+		} catch (error) {
+			failures++;
+			console.error(`✘ ${name}\n  ${error}`);
+		}
+	}
+} finally {
+	if (session) await ask("DELETE", session).catch(() => {});
+	for (const child of started) child.kill();
+}
+if (failures) {
+	console.error(`${failures} of ${Object.keys(tests).length} failed.`);
+	process.exitCode = 1;
+}

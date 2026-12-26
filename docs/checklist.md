@@ -1,6 +1,6 @@
 # Ten-minute check
 
-The tests can't use a real phone, Safari, or a screen reader. Check these by hand before a release. Start at the [project page](https://codesue.github.io/callie/), or at `npm run dev`.
+The tests can't use a real phone or a screen reader, and they try only a few things in Safari. Check these by hand before a release. Start at the [project page](https://codesue.github.io/callie/), or at `npm run dev`.
 
 ## iPhone, 4 minutes
 

@@ -73,6 +73,7 @@
 		"test": "npm run build && vitest run",
 		"test:python": "node scripts/test-python.ts",
 		"test:browser": "npm run site && playwright test",
+		"test:safari": "npm run build && node scripts/test-safari.ts",
 		"test:packed": "npm run build && node scripts/test-packed.ts",
 		"test:astro": "npm run build && node scripts/test-astro.ts",
 		"prepack": "npm run build"

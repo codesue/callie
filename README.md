@@ -58,7 +58,7 @@ import "@codesue/callie";
 
 ### Before you publish
 
-- Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, Firefox, and WebKit.
+- Callie needs a browser from about mid-2024 or later. Its tests run in Chromium, Firefox, and WebKit, and a shorter one runs in Safari on a Mac.
 - Python in a block can do most of what a script on your page can. If your site has accounts, read [what the code can reach](docs/runtimes.md#what-the-code-can-reach) first.
 
 ## Usage
