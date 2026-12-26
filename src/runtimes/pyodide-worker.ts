@@ -153,6 +153,15 @@ scope.fetch = async (input, init) => {
 	}
 };
 
+// Errors that WebKit makes itself, as when a request fails, have no stack. Pyodide
+// takes them for ordinary objects, and then the code that awaits one waits forever.
+if (!("stack" in Error.prototype))
+	Object.defineProperty(Error.prototype, "stack", {
+		value: "",
+		writable: true,
+		configurable: true,
+	});
+
 // Pyodide only logs it when its own file won't compile, and then waits forever.
 const { instantiateStreaming } = WebAssembly;
 WebAssembly.instantiateStreaming = async (source, imports) => {

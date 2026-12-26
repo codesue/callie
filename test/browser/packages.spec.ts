@@ -145,6 +145,21 @@ test("tells a bad connection from a bad package name", async ({ page }) => {
 	await expect(second.output).toBeHidden();
 });
 
+test("says so when a wheel can't download", async ({ page }) => {
+	await open(
+		page,
+		block(
+			"import moons",
+			'packages="http://localhost:1/moons-1.0-py3-none-any.whl"',
+		),
+	);
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toContainText(
+		"Couldn't download moons. Check your connection, then press Run to try again.",
+	);
+});
+
 test("installs only what the author listed", async ({ page }) => {
 	await open(
 		page,

@@ -577,6 +577,26 @@ test("a double-click counts once", async ({ page }) => {
 	await expect(run).toBeVisible();
 });
 
+// WebKit's own errors have no stack, so Pyodide used to wait on these forever.
+test("code hears about a request that fails", async ({ page }) => {
+	await open(
+		page,
+		block(`from js import fetch
+from pyodide.code import run_js
+try:
+    await fetch("http://localhost:1/")
+except Exception as error:
+    print("fetch:", type(error).__name__)
+try:
+    await run_js("import('http://localhost:1/moons.js')")
+except Exception as error:
+    print("import:", type(error).__name__)`),
+	);
+	const { run, output } = parts(page);
+	await run.click();
+	await expect(output).toHaveText("fetch: JsException\nimport: JsException");
+});
+
 test("runs asyncio.run, or says what to write instead", async ({ page }) => {
 	const main =
 		"import asyncio\n\nasync def main():\n    await asyncio.sleep(0.01)\n    return 'done'\n\n";
