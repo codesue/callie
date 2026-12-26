@@ -23,7 +23,13 @@ Python and browser tests need Python 3.13 with the packages in `test/requirement
 
 ## Where things are
 
-- `src/element.ts` is the block: its controls, sessions, and messages. `src/output.ts` shows what a run produces.
+- `src/element.ts` is the block. It sets up these parts, and runs the code:
+  - `src/code.ts` is the code field: its keys, copying, and when `src/editor.ts` takes over.
+  - `src/output.ts` shows what a run produces.
+  - `src/sessions.ts` keeps track of blocks that share variables, and has Run all.
+  - `src/status.ts` is the line beside Run, the download's progress, and what screen readers hear.
+  - `src/ask.ts` asks before code goes to a server, and for the server's token.
+- `src/report.ts` is what `run()` resolves with. The `callie` command reads it too.
 - `src/format.ts` says what's in a tag: its code and saved output. `src/fence.ts` does the same for Markdown. The block, the command, and the plugins all use them, and `test/format.ts` has examples that each one has to read the same way.
 - `src/colors.ts` reads a block's colors for its figures.
 - `src/runtimes/types.ts` is the interface between a block and whatever runs its Python. `pyodide.ts` and `jupyter.ts` implement it.

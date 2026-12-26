@@ -9,7 +9,7 @@ With Callie, you stay on the page. Press Run, change a number, and press Run aga
 ![A loop over Jupiter's moons, with a copy icon in its corner, a plum line that says Run under it, and its output](docs/images/block.png)
 
 - The code runs in your reader's browser, so there's no Python to install and no server to set up. For code that a browser can't run, there's Jupyter and Binder. A block asks before it sends any code to a server.
-- Callie's script is 14 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
+- Callie's script is 15 KB gzipped. Python is a 6 MB download, and it waits until someone presses Run.
 - The code and its saved output are ordinary HTML, so they're there without JavaScript.
 
 ## Install

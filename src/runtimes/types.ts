@@ -26,10 +26,14 @@ export interface RunRequest {
 export type RunEvent =
 	/** The run is waiting for another block to finish. */
 	| { kind: "queued" }
-	/** Something is loading. Sizes are in bytes, as downloaded, and left out when unknown. */
+	/**
+	 * Something is loading. Sizes are in bytes, as downloaded, and left out when
+	 * unknown. `next` is what happens once it's all here.
+	 */
 	| {
 			kind: "loading";
 			label: string;
+			next?: string | undefined;
 			loaded?: number | undefined;
 			total?: number | undefined;
 	  }

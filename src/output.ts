@@ -3,6 +3,7 @@
 
 import { colorsOf, contrast, isDark } from "./colors.ts";
 import { isText, savedText, themeOf } from "./format.ts";
+import { make } from "./make.ts";
 import type { RunOutput, RunProblem } from "./report.ts";
 import { LONGEST_ANSWER } from "./runtimes/answer.ts";
 import { MOST_RESULTS, MOST_TEXT, type RunEvent } from "./runtimes/types.ts";
@@ -28,19 +29,6 @@ const MOST_PAGES = 50;
 
 /** Which theme each <source> in a saved <picture> is for. */
 const themes = new WeakMap<HTMLSourceElement, string>();
-
-function make<Tag extends keyof HTMLElementTagNameMap>(
-	tag: Tag,
-	className: string,
-	part: string,
-	text = "",
-): HTMLElementTagNameMap[Tag] {
-	const element = document.createElement(tag);
-	element.className = className;
-	element.setAttribute("part", part);
-	element.textContent = text;
-	return element;
-}
 
 export class OutputView {
 	readonly element = make("div", "output", "output");
@@ -256,9 +244,7 @@ export class OutputView {
 			this.#line = "";
 			this.#done = new Text();
 			this.#tail = new Text();
-			const span = document.createElement("span");
-			span.className = stream;
-			span.setAttribute("part", stream);
+			const span = make("span", stream, stream);
 			span.append(this.#done, this.#tail);
 			const last = this.#question
 				? this.#question.previousElementSibling

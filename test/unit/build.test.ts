@@ -35,7 +35,9 @@ it("only loads files that are in the package", async () => {
 });
 
 it("never writes output as HTML", async () => {
-	const names = ["output.ts", "element.ts", "highlight.ts"];
+	const names = (await readdir(new URL("../src/", dist))).filter((name) =>
+		name.endsWith(".ts"),
+	);
 	const source = (
 		await Promise.all(names.map((name) => read(`../src/${name}`)))
 	).join("\n");

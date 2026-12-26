@@ -19,8 +19,21 @@ function setting(block: Element, name: string): string | undefined {
 	);
 }
 
-/** Where this block runs. A block that sets one place ignores the page's others. */
-export function placeFor(block: Element): Place {
+/** Where this block runs. Undefined if its server's address isn't a web address. */
+export function placeOf(block: Element): Place | undefined {
+	try {
+		return readPlace(block);
+	} catch {
+		return undefined;
+	}
+}
+
+/** The server that a place is on. Undefined if it's the browser. */
+export const serverOf = (place: Place | undefined): string | undefined =>
+	place?.kind === "pyodide" ? undefined : place?.host;
+
+/** A block that sets one place ignores the page's others. */
+function readPlace(block: Element): Place {
 	const own = ["runtime", "binder", "jupyter-url", "pyodide-src"].find((name) =>
 		block.hasAttribute(name),
 	);

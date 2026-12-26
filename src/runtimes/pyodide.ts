@@ -211,8 +211,8 @@ export class PyodideRuntime implements Runtime {
 				URL.revokeObjectURL(blobUrl);
 				resolve();
 			} else if (data.type === "loading") {
-				const { label, loaded, total } = data;
-				this.#onLoading?.({ kind: "loading", label, loaded, total });
+				const { label, next, loaded, total } = data;
+				this.#onLoading?.({ kind: "loading", label, next, loaded, total });
 			} else if (data.type === "broken" && !python.started) {
 				reject(new Error(data.detail));
 			} else {

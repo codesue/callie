@@ -22,7 +22,13 @@ export type ToWorker =
 
 export type FromWorker =
 	| { type: "ready" }
-	| { type: "loading"; label: string; loaded: number; total: number }
+	| {
+			type: "loading";
+			label: string;
+			next: string | undefined;
+			loaded: number;
+			total: number;
+	  }
 	| { type: "broken"; detail: string; id?: number }
 	| { type: "event"; id: number; event: RunEvent }
 	| { type: "ask"; id: number; prompt: string; secret: boolean }
@@ -72,6 +78,8 @@ interface Download {
 
 const downloads = new Map<string, Download>();
 let label = "";
+/** What happens after the download, to say once it's all here. */
+let next: string | undefined;
 let reported = 0;
 
 function report(force = false): void {
@@ -84,12 +92,13 @@ function report(force = false): void {
 		loaded += download.loaded;
 		total += download.total;
 	}
-	scope.postMessage({ type: "loading", label, loaded, total });
+	scope.postMessage({ type: "loading", label, next, loaded, total });
 }
 
-function beginLoading(text: string): void {
+function beginLoading(text: string, after?: string): void {
 	downloads.clear();
 	label = text;
+	next = after;
 }
 
 const baseFetch = scope.fetch.bind(globalThis);
@@ -191,7 +200,7 @@ def reader(ask, shared, can_wait):
 `;
 
 async function start(url: string, interrupt?: Int32Array): Promise<void> {
-	beginLoading("Downloading Python");
+	beginLoading("Downloading Python", "Starting Python");
 	// Known sizes give a total from the first moment, and each response corrects its own.
 	for (const file of PYODIDE_FILES)
 		downloads.set(new URL(file.name, url).href, {
