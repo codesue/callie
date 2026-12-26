@@ -35,6 +35,33 @@ export function readFence(
 	return fence;
 }
 
-/** Whether a code block is the saved output of the one before it. */
-export const isOutput = (language: string | null | undefined) =>
-	language === "output";
+/** The parts of a node in a Markdown tree that say whether it's saved output. */
+interface MarkdownNode {
+	type: string;
+	lang?: string | null | undefined;
+	value?: string | undefined;
+	attributes?: unknown;
+}
+
+/** Whether a node is saved output: an output block, or HTML with slot="output". */
+function isSaved(node: MarkdownNode): boolean {
+	if (node.type === "code") return node.lang === "output";
+	if (node.type === "html")
+		return /^<[^>]*\sslot=["']?output\b/.test(node.value ?? "");
+	// In MDX, HTML is JSX.
+	return (
+		node.type === "mdxJsxFlowElement" &&
+		Array.isArray(node.attributes) &&
+		node.attributes.some(
+			({ name, value }) => name === "slot" && value === "output",
+		)
+	);
+}
+
+/** The saved outputs of a code block, which are right under it. `after` is what follows it. */
+export function savedUnder<Node extends MarkdownNode>(
+	after: readonly Node[],
+): Node[] {
+	const end = after.findIndex((node) => !isSaved(node));
+	return after.slice(0, end < 0 ? undefined : end);
+}

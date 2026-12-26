@@ -1,7 +1,8 @@
 // Turns a Markdown code block marked "python run", and any saved output under
 // it, into a <callie-py>. Every plugin uses this on the same kind of tree.
 
-import { isOutput, readFence } from "../fence.ts";
+import { readFence, savedUnder } from "../fence.ts";
+import { textToSave } from "../format.ts";
 
 /** The parts of a Markdown syntax tree (mdast) that matter here. */
 export interface Node {
@@ -23,21 +24,6 @@ export class FenceProblem extends Error {
 		super(message);
 		this.node = node;
 	}
-}
-
-/** Whether a node is saved output: an output block, or HTML with slot="output". */
-function isSaved(node: Node): boolean {
-	if (node.type === "code") return isOutput(node.lang);
-	if (node.type === "html")
-		return /^<[^>]*\sslot=["']?output\b/.test(node.value ?? "");
-	// In MDX, HTML is JSX.
-	return (
-		node.type === "mdxJsxFlowElement" &&
-		Array.isArray(node.attributes) &&
-		node.attributes.some(
-			({ name, value }) => name === "slot" && value === "output",
-		)
-	);
 }
 
 /** An element that a Markdown processor writes out as HTML. */
@@ -82,14 +68,11 @@ function moveFigure(node: Node, base: string): Node {
 
 function savedOutput(node: Node, base: string): Node {
 	if (node.type !== "code") return base ? moveFigure(node, base) : node;
-	const value = node.value ?? "";
-	// Callie drops the first line break, so text that starts with one gets two.
-	const text = value.startsWith("\n") ? `\n${value}` : value;
 	const samp = {
 		type: "element",
 		tagName: "samp",
 		properties: {},
-		children: [{ type: "text", value: text }],
+		children: [{ type: "text", value: textToSave(node.value ?? "") }],
 	};
 	return element(
 		"pre",
@@ -118,11 +101,7 @@ export function blockAt(
 			`This code block has ${fence.unknown[0]}, which isn't an attribute of Callie's.`,
 			node,
 		);
-	const outputs: Node[] = [];
-	for (const next of nodes.slice(index + 1)) {
-		if (!isSaved(next)) break;
-		outputs.push(next);
-	}
+	const outputs = savedUnder(nodes.slice(index + 1));
 	const properties = Object.fromEntries(
 		fence.attributes.map(([name, value]) => [
 			name === "class" ? "className" : name,

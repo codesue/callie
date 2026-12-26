@@ -2,6 +2,7 @@
 
 import { colorsOf } from "./colors.ts";
 import type { Editor } from "./editor.ts";
+import { codeIn, savedIn, type View } from "./format.ts";
 import { renderCode } from "./highlight.ts";
 import { OutputView } from "./output.ts";
 import { packageName, parsePackages } from "./packages.ts";
@@ -68,6 +69,15 @@ const widths =
 					CalliePy.shown(target);
 				}
 			});
+
+/** How to look at what's in a block. */
+const PAGE: View<Node> = {
+	children: (node) =>
+		[...node.childNodes].filter((child) => !(child instanceof Comment)),
+	tag: (node) => (node instanceof Element ? node.localName : ""),
+	slot: (node) => (node instanceof Element ? node.slot : ""),
+	text: (node) => node.textContent ?? "",
+};
 
 /** Servers the reader has agreed to send code to. It lasts until the page closes. */
 const allowed = new Set<string>();
@@ -163,7 +173,7 @@ export class CalliePy extends Base {
 
 	/** The code as it is now, with the reader's edits. */
 	get code(): string {
-		if (!this.#ready) return dedent(this.#readCode());
+		if (!this.#ready) return dedent(codeIn<Node>(this, PAGE));
 		return this.#editor?.value ?? this.#input.value;
 	}
 
@@ -276,7 +286,7 @@ export class CalliePy extends Base {
 		this.#applyStyles();
 
 		widths?.observe(this.#block);
-		this.#original = dedent(this.#readCode());
+		this.#original = dedent(codeIn<Node>(this, PAGE));
 		this.#input.value = this.#original;
 		this.#paint();
 		this.#showSaved();
@@ -334,24 +344,7 @@ export class CalliePy extends Base {
 	/** The author's saved output, unless they'd rather start without it. */
 	#saved(): Element[] {
 		if (this.hasAttribute("hide-output")) return [];
-		return [...this.children].filter((child) => child.slot === "output");
-	}
-
-	#readCode(): string {
-		const own = [...this.children].find(
-			(child) =>
-				child.slot !== "output" &&
-				(child.matches("pre, code") || child.querySelector("pre, code")),
-		);
-		if (own)
-			return (
-				(own.matches("pre, code") ? own : own.querySelector("pre, code"))
-					?.textContent ?? ""
-			);
-		return [...this.childNodes]
-			.filter((node) => !(node instanceof Element && node.slot === "output"))
-			.map((node) => node.textContent)
-			.join("");
+		return savedIn<Node>(this, PAGE) as Element[];
 	}
 
 	#showSaved(): void {

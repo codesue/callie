@@ -9,7 +9,16 @@ import {
 	parse,
 	parseFragment,
 } from "parse5";
-import { isOutput, readFence } from "../fence.ts";
+import { readFence, savedUnder } from "../fence.ts";
+import {
+	codeIn,
+	isText,
+	savedIn,
+	savedText,
+	textToSave,
+	themeOf,
+	type View,
+} from "../format.ts";
 import { dedent } from "../text.ts";
 import { Problem } from "./problem.ts";
 
@@ -100,9 +109,7 @@ const plainAgain = (mdx: string) =>
 export function html(output: Output, mdx = false): string {
 	const end = mdx ? " />" : ">";
 	if (output.kind === "text") {
-		// Callie drops the first line break, so text that starts with one gets two.
-		const first = output.text.startsWith("\n") ? "\n" : "";
-		const text = first + output.text;
+		const text = textToSave(output.text);
 		return `<pre slot="output"><samp>${mdx ? mdxText(text) : escapeText(text)}</samp></pre>`;
 	}
 	if (output.kind === "html")
@@ -150,10 +157,21 @@ function* elements(node: Node): Generator<Element> {
 	}
 }
 
-const textOf = (node: Node): string =>
-	defaultTreeAdapter.isTextNode(node)
-		? node.value
-		: childrenOf(node).map(textOf).join("");
+const textOf = (node: Node): string => {
+	if (defaultTreeAdapter.isTextNode(node)) return node.value;
+	return "childNodes" in node ? node.childNodes.map(textOf).join("") : "";
+};
+
+/** How to look at what's in a tag. */
+const FILE: View<Node> = {
+	children: (node) =>
+		"childNodes" in node
+			? node.childNodes.filter((child) => child.nodeName !== "#comment")
+			: [],
+	tag: (node) => (isElement(node) ? node.tagName : ""),
+	slot: (node) => (isElement(node) && attribute(node, "slot")) || "",
+	text: textOf,
+};
 
 const find = (root: Element, name: string) =>
 	root.tagName === name
@@ -163,17 +181,16 @@ const find = (root: Element, name: string) =>
 /** Reads saved outputs the way a block does. */
 function readSaved(element: Element, source: string, mdx: boolean): Output {
 	const { tagName } = element;
-	if (/^(pre|samp|code)$/.test(tagName)) {
+	if (isText(tagName)) {
 		const written = textOf(element);
-		const text = mdx ? unquote(written) : written;
-		return { kind: "text", text: text.replace(/^\n|\s+$/g, "") };
+		return { kind: "text", text: savedText(mdx ? unquote(written) : written) };
 	}
 	const image = /^(img|picture)$/.test(tagName) && find(element, "img");
 	if (image) {
 		const dark = [...elements(element)].find(
 			(child) =>
 				child.tagName === "source" &&
-				/prefers-color-scheme:\s*dark/.test(attribute(child, "media") ?? ""),
+				themeOf(attribute(child, "media") ?? "") === "dark",
 		);
 		return {
 			kind: "figure",
@@ -193,18 +210,6 @@ const inParagraph = (node: Node | null): boolean =>
 	node !== null &&
 	((isElement(node) && node.tagName === "p") ||
 		("parentNode" in node && inParagraph(node.parentNode)));
-
-/** The code inside a tag, as the block itself reads it. */
-function readCode(block: Element, outputs: Element[]): string {
-	const others = block.childNodes.filter(
-		(child) => !outputs.includes(child as Element),
-	);
-	for (const child of others.filter(isElement)) {
-		const own = find(child, "pre") ?? find(child, "code");
-		if (own) return textOf(own);
-	}
-	return others.map(textOf).join("");
-}
 
 /** What the spaces before this place on its line are, or undefined after other text. */
 function indentAt(source: string, offset: number): string | undefined {
@@ -254,9 +259,7 @@ function readTags(
 				`The <callie-py> on line ${at.startLine} has no closing tag.`,
 				"Add </callie-py> after its code.",
 			);
-		const outputs = tag.childNodes
-			.filter(isElement)
-			.filter((child) => attribute(child, "slot") === "output");
+		const outputs = savedIn<Node>(tag, FILE).filter(isElement);
 		const fence = codes?.find(
 			(code) => code.from > at.startOffset && code.to < end,
 		);
@@ -273,7 +276,7 @@ function readTags(
 		)?.[1];
 		return {
 			line: at.startLine,
-			code: dedent(fence?.code ?? readCode(tag, outputs)),
+			code: dedent(fence?.code ?? codeIn<Node>(tag, FILE)),
 			attributes: tag.attrs.map(({ name, value }) => [name, value]),
 			saved: outputs.map((output) => readSaved(output, source, mdx)),
 			inText,
@@ -352,15 +355,7 @@ function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
 				`The code block on line ${line} has ${fence.unknown[0]}, which isn't an attribute of Callie's.`,
 				"Check its spelling. The README lists them all.",
 			);
-		const outputs: Nodes[] = [];
-		for (const next of after) {
-			const saved =
-				(next.type === "code" && isOutput(next.lang)) ||
-				(next.type === "html" &&
-					/^<[^>]*\sslot=["']?output\b/.test(next.value));
-			if (!saved) break;
-			outputs.push(next);
-		}
+		const outputs = savedUnder(after);
 		// In a list or a quote, each line starts the way the code block's own does.
 		const lead = source
 			.slice(source.lastIndexOf("\n", from - 1) + 1, from)
@@ -369,15 +364,14 @@ function readMarkdown(source: string, mdx: boolean): SourceBlock[] {
 			line,
 			code: dedent(node.value),
 			attributes: fence.attributes,
-			saved: outputs.map((output) => {
-				if (output.type === "code") return { kind: "text", text: output.value };
+			saved: outputs.flatMap((output): Output[] => {
+				if (output.type === "code")
+					return [{ kind: "text", text: savedText(textToSave(output.value)) }];
 				const inside = "value" in output ? output.value : "";
-				const [element] = [
-					...elements(parse(inside, { sourceCodeLocationInfo: true })),
-				].filter((child) => attribute(child, "slot") === "output");
-				return element
-					? readSaved(element, inside, mdx)
-					: { kind: "html", html: inside };
+				// Tags on lines in a row are one piece of HTML.
+				return [...elements(parse(inside, { sourceCodeLocationInfo: true }))]
+					.filter((child) => FILE.slot(child) === "output")
+					.map((element) => readSaved(element, inside, mdx));
 			}),
 			keep: outputs.some(
 				(output) =>

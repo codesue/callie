@@ -2,6 +2,7 @@
 // HTML, so print("<b>hi</b>") shows exactly that.
 
 import { colorsOf, contrast, isDark } from "./colors.ts";
+import { isText, savedText, themeOf } from "./format.ts";
 import { LONGEST_ANSWER } from "./runtimes/answer.ts";
 import { MOST_RESULTS, MOST_TEXT, type RunEvent } from "./runtimes/types.ts";
 import { overwrite, withoutColors, writeText } from "./text.ts";
@@ -137,8 +138,8 @@ export class OutputView {
 	showSaved(saved: Element[]): void {
 		this.clear();
 		for (const element of saved) {
-			if (/^(PRE|SAMP|CODE)$/.test(element.tagName)) {
-				const text = element.textContent?.replace(/^\n|\s+$/g, "");
+			if (isText(element.localName)) {
+				const text = savedText(element.textContent ?? "");
 				if (text) this.element.append(make("pre", "text", "output-text", text));
 				continue;
 			}
@@ -159,8 +160,7 @@ export class OutputView {
 	/** Gets ready to pick the version of a saved figure that goes with this block. */
 	#showPicture(picture: Element): void {
 		for (const source of picture.querySelectorAll("source")) {
-			const [, theme] =
-				/prefers-color-scheme:\s*(\w+)/.exec(source.media) ?? [];
+			const theme = themeOf(source.media);
 			if (theme) themes.set(source, theme);
 			if (themes.has(source)) this.#sources.push(source);
 		}
