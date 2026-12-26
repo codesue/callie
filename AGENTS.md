@@ -36,6 +36,7 @@ Browser tests also need Python 3.13 with the packages in `test/requirements.txt`
 
 ## Rules
 
+- Never open GitHub issues. They'd be under the maintainer's name. Write up what you find in the conversation, and let them decide.
 - Output is text. Never pass a reader's output to `innerHTML`. A test checks.
 - `dist/callie.js` stays under 15 KB gzipped. Anything bigger loads later, with `import()`. A test checks.
 - Every color, font, size, and radius is a `--callie-*` property. Never read a generic name such as `--accent`, because other design systems use it in other formats.
