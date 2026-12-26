@@ -37,7 +37,13 @@ const CDN_HEADERS = {
 };
 
 /** Uses every path and type that people can import. */
-const TYPED = `import { type CalliePy, type CallieState } from "@codesue/callie";
+const TYPED = `import {
+	type CalliePy,
+	type CallieState,
+	type RunOutput,
+	type RunProblem,
+	type RunReport,
+} from "@codesue/callie";
 import "@codesue/callie/callie.js";
 import astro from "@codesue/callie/astro";
 import remark from "@codesue/callie/remark";
@@ -46,8 +52,10 @@ block.code = "1 + 1";
 const states: CallieState[] = [block.state];
 block.addEventListener("callie-state", ({ detail }) => states.push(detail.state));
 document.addEventListener("callie-state", ({ detail }) => states.push(detail.state));
-await block.run();
-console.log(astro(), remark);
+const report: RunReport = await block.run();
+const outputs: RunOutput[] = report.outputs;
+const problems: RunProblem[] = report.problems;
+console.log(astro(), remark, block.host, outputs, problems);
 export {};
 `;
 

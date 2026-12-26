@@ -6,6 +6,7 @@ import { codeIn, savedIn, type View } from "./format.ts";
 import { renderCode } from "./highlight.ts";
 import { OutputView } from "./output.ts";
 import { packageName, parsePackages } from "./packages.ts";
+import type { RunProblem, RunReport } from "./report.ts";
 import type { RunEvent, RunResult } from "./runtimes/types.ts";
 import { type Place, placeFor, runtimeFor } from "./settings.ts";
 import { styleSheets } from "./styles/sheets.ts";
@@ -103,9 +104,13 @@ export class CalliePy extends Base {
 	#state: CallieState = "idle";
 	#session: string | undefined;
 	#controller: AbortController | undefined;
-	#finished: Promise<void> = Promise.resolve();
-	/** How the latest run ended. Undefined if the reader said no to it. */
-	#result: RunResult | undefined;
+	#finished: Promise<RunReport> = Promise.resolve({
+		result: "skipped",
+		outputs: [],
+		problems: [],
+	});
+	/** Whether the latest run's code has started. */
+	#started = false;
 	/** Set on a session's first block while it runs them all. */
 	#stopAll: AbortController | undefined;
 	/** What Run all says beside it, when there's news. */
@@ -195,8 +200,14 @@ export class CalliePy extends Base {
 		return this.#state;
 	}
 
-	/** Runs the code. Resolves when it finishes, stops, or can't start. */
-	run(): Promise<void> {
+	/** The server this block runs on, such as mybinder.org. Undefined if it's the browser. */
+	get host(): string | undefined {
+		const place = this.#place();
+		return place?.kind === "pyodide" ? undefined : place?.host;
+	}
+
+	/** Runs the code. Resolves with what happened when it finishes, stops, or can't start. */
+	run(): Promise<RunReport> {
 		if (!this.#ready || this.#controller) return this.#finished;
 		this.#setChanged(true);
 		this.#controller = new AbortController();
@@ -408,9 +419,7 @@ export class CalliePy extends Base {
 	/** The lines above the code: where it runs, and who shares its variables. */
 	#describe(members = this.#members()): void {
 		const facts: [string, string][] = [];
-		const place = this.#place();
-		if (place && place.kind !== "pyodide")
-			facts.push(["place", `Runs on ${place.host}`]);
+		if (this.host) facts.push(["place", `Runs on ${this.host}`]);
 		// While the blocks run, the button stays where it was pressed.
 		const top = members.find((block) => block.#stopAll) ?? members[0];
 		const first = members.length > 1 && top === this;
@@ -482,11 +491,11 @@ export class CalliePy extends Base {
 			this.#sayAll(`Running ${i + 1} of ${blocks.length}`);
 			const stop = () => block.stop();
 			signal.addEventListener("abort", stop);
-			await block.run();
+			const { result } = await block.run();
 			signal.removeEventListener("abort", stop);
-			if (block.#result === "done" && !signal.aborted) continue;
+			if (result === "done" && !signal.aborted) continue;
 			// Saying no to a server isn't news.
-			if (block.#result) last = `Stopped at block ${i + 1}`;
+			if (result !== "skipped") last = `Stopped at block ${i + 1}`;
 			break;
 		}
 		this.#stopAll = undefined;
@@ -495,49 +504,20 @@ export class CalliePy extends Base {
 		if (last) this.#speak(last);
 	}
 
-	async #runNow(signal: AbortSignal): Promise<void> {
+	async #runNow(signal: AbortSignal): Promise<RunReport> {
 		this.#output.element.querySelector(".problem")?.remove();
-		this.#result = "failed";
+		this.#output.problems = [];
+		this.#started = false;
+		let result: RunReport["result"] = "failed";
 		const [first] = this.#members();
 		if (first && !first.#stopAll) first.#sayAll("");
 		try {
-			const place = this.#place();
-			if (!place) {
-				this.#problem(
-					"This block's server address isn't a web address. The page's author needs to fix it.",
-				);
-				return;
-			}
-			if (!(await this.#agreed(place, signal))) {
-				this.#result = undefined;
-				this.#say(null);
-				return;
-			}
-			this.#setState("loading");
-			this.#colors = colorsOf(this.#output.element);
-			const runtime = await runtimeFor(place, () => stateLost(place));
-			this.#result = await runtime.run(
-				{
-					code: this.code,
-					filename: this.#session
-						? `<block ${this.#members().indexOf(this) + 1}>`
-						: "<this block>",
-					session: this.#session,
-					packages: this.#packages,
-					rich: this.hasAttribute("rich-output"),
-					...this.#colors,
-				},
-				{
-					signal,
-					onEvent: (event) => this.#onEvent(event),
-					askToken: (host, again) => this.#askToken(host, again, signal),
-					askInput: (prompt, secret) => this.#askInput(prompt, secret, signal),
-				},
-			);
-			this.#finish(this.#result);
+			const ended = await this.#runIn(this.#place(), signal);
+			result = ended === "restarted" ? "stopped" : ended;
 		} catch (error) {
 			console.warn("Callie couldn't load the rest of itself.", error);
 			this.#problem(
+				"unavailable",
 				"Couldn't download Callie's Python loader. Check your connection, then press Run to try again.",
 			);
 			this.#say(null);
@@ -548,6 +528,48 @@ export class CalliePy extends Base {
 			// The theme may have changed while the code ran.
 			this.#matchTheme();
 		}
+		const { shown, problems } = this.#output;
+		return { result, outputs: this.#started ? shown : [], problems };
+	}
+
+	async #runIn(
+		place: Place | undefined,
+		signal: AbortSignal,
+	): Promise<RunResult | "skipped"> {
+		if (!place) {
+			this.#problem(
+				"unavailable",
+				"This block's server address isn't a web address. The page's author needs to fix it.",
+			);
+			return "failed";
+		}
+		if (!(await this.#agreed(place, signal))) {
+			this.#say(null);
+			return "skipped";
+		}
+		this.#setState("loading");
+		this.#colors = colorsOf(this.#output.element);
+		const runtime = await runtimeFor(place, () => stateLost(place));
+		const result = await runtime.run(
+			{
+				code: this.code,
+				filename: this.#session
+					? `<block ${this.#members().indexOf(this) + 1}>`
+					: "<this block>",
+				session: this.#session,
+				packages: this.#packages,
+				rich: this.hasAttribute("rich-output"),
+				...this.#colors,
+			},
+			{
+				signal,
+				onEvent: (event) => this.#onEvent(event),
+				askToken: (host, again) => this.#askToken(host, again, signal),
+				askInput: (prompt, secret) => this.#askInput(prompt, secret, signal),
+			},
+		);
+		this.#finish(result);
+		return result;
 	}
 
 	#onEvent(event: RunEvent): void {
@@ -560,7 +582,7 @@ export class CalliePy extends Base {
 				this.#onLoading(event);
 				break;
 			case "running":
-				this.#ran = true;
+				this.#ran = this.#started = true;
 				this.#figures = 0;
 				this.#output.start();
 				this.#setState("running");
@@ -580,29 +602,27 @@ export class CalliePy extends Base {
 				break;
 			case "error": {
 				this.#output.error(event);
+				const { type, message, line } = event;
 				const hints = this.#hints(event);
 				for (const hint of hints) this.#output.note(hint);
-				const where = event.line ? ` on line ${event.line}` : "";
-				this.#speak(
-					[`${event.type}${where}: ${event.message}`, ...hints].join("\n"),
-				);
+				const where = line ? ` on line ${line}` : "";
+				this.#speak([`${type}${where}: ${message}`, ...hints].join("\n"));
 				break;
 			}
 			case "interrupted":
 				if (!this.#controller?.signal.aborted) {
-					const place = this.#place();
-					const by =
-						place && place.kind !== "pyodide" ? place.host : "The code itself";
-					this.#output.note(`${by} interrupted this run before it finished.`);
+					const message = `${this.host ?? "The code itself"} interrupted this run before it finished.`;
+					this.#output.problems.push({ kind: "interrupted", message });
+					this.#output.note(message);
 				}
 				break;
 			case "cant-ask":
 				// The author's output shows what would have come next.
 				if (this.#saved().length > 0) this.#showSaved();
-				this.#problem(event.message);
+				this.#problem(event.kind, event.message);
 				break;
 			case "unavailable":
-				this.#problem(event.message);
+				this.#problem(event.kind, event.message);
 				break;
 		}
 	}
@@ -674,10 +694,9 @@ export class CalliePy extends Base {
 
 	/** Advice for errors that come from the page, not from the reader's code. */
 	#hints({ type, missing, standard }: RunEvent & { kind: "error" }): string[] {
-		const place = this.#place();
-		if (missing && place && place.kind !== "pyodide")
+		if (missing && this.host)
 			return [
-				`${missing} isn't installed on ${place.host}. The page's author can add it there.`,
+				`${missing} isn't installed on ${this.host}. The page's author can add it there.`,
 			];
 		if (standard)
 			return [
@@ -742,7 +761,8 @@ export class CalliePy extends Base {
 	}
 
 	/** A problem that kept the code from running. Any saved output stays below it. */
-	#problem(message: string): void {
+	#problem(kind: RunProblem["kind"], message: string): void {
+		this.#output.problems.push({ kind, message });
 		this.#output.element.querySelector(".problem")?.remove();
 		const note = document.createElement("p");
 		note.className = "note problem";
@@ -790,11 +810,10 @@ export class CalliePy extends Base {
 		signal: AbortSignal,
 	): Promise<string | undefined> {
 		if (signal.aborted) return undefined;
-		const place = this.#place();
-		const waiting =
-			place && place.kind !== "pyodide"
-				? `Waiting for your answer, which goes to ${place.host}`
-				: "Waiting for your answer";
+		const { host } = this;
+		const waiting = host
+			? `Waiting for your answer, which goes to ${host}`
+			: "Waiting for your answer";
 		this.#say(waiting);
 		// The reader may be typing somewhere else by now.
 		const focused = document.activeElement;

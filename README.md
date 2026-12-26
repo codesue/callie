@@ -162,6 +162,18 @@ A button above the first block runs all of them in order, and stops at the first
 
 A block has `run()`, `stop()`, `reset()`, and `copy()` methods. Its `code` property holds the code, and `state` is `idle`, `loading`, `queued`, or `running`. A `callie-state` event says when the state changes.
 
+`run()` resolves with what happened:
+
+```js
+const { result, outputs, problems } = await document.querySelector("callie-py").run();
+```
+
+- `result` is `done`, `failed`, `stopped`, or `skipped`. A run is skipped when a reader doesn't want to use its server.
+- `outputs` lists what the code showed, in order. Each one's `kind` is `text`, `figure`, or `html`.
+- `problems` lists what went wrong. Each has a `kind`, such as `error`, and a `message` you can show.
+
+`host` names the server that a block runs on. It's undefined for Python in the browser.
+
 ### Guides
 
 - [Write blocks in Markdown](docs/markdown.md): use plain code blocks in Astro, or with remark.

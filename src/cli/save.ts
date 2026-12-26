@@ -12,6 +12,7 @@ import {
 	runBlock,
 	type Shown,
 	samePicture,
+	type Trouble,
 } from "./browser.ts";
 import { findFiles, kindOf } from "./files.ts";
 import { Problem } from "./problem.ts";
@@ -259,7 +260,11 @@ class FileWork {
 			const host = light.blocks[places.get(block) ?? -1]?.host;
 			const run = runs.get(block);
 			const night = nights.get(block);
-			const problem = run?.problem ?? (run && night?.problem);
+			// A block with hide-output doesn't need its figures drawn for dark pages.
+			const troubles =
+				[run, block.hidden ? undefined : night]
+					.map((each) => each?.troubles ?? [])
+					.find((each) => each.length > 0) ?? [];
 			if (!places.has(block)) {
 				this.#say(
 					block,
@@ -269,11 +274,11 @@ class FileWork {
 			} else if (block.hidden) {
 				const old = block.saved.length > 0 && !block.keep;
 				if (old) changes.set(block, []);
-				if (run?.problem) this.#remember(block);
+				if (troubles.length > 0) this.#remember(block);
 				// Code can be wrong on purpose here, so readers can fix it.
 				const fails =
-					run?.problem && !run.problem.startsWith("it asks")
-						? `. When it runs, it fails: ${run.problem.trim()}`
+					troubles.length > 0 && !troubles.some(({ kind }) => kind === "asks")
+						? `. When it runs, it fails: ${messageOf(troubles)}`
 						: "";
 				const what = !old
 					? "skipped, because it has hide-output"
@@ -291,9 +296,11 @@ class FileWork {
 					`skipped, because it runs on ${host}. Save its output by hand.`,
 				);
 				results.push("skipped");
-			} else if (!run || problem) {
-				const what = problem?.trim() ?? "";
-				this.#say(block, `not saved: ${what}${this.#advice(block, what)}`);
+			} else if (!run || troubles.length > 0) {
+				this.#say(
+					block,
+					`not saved: ${messageOf(troubles)}${this.#advice(block, troubles)}`,
+				);
 				results.push("problem");
 			} else if (block.inText && run.shown.length > 0) {
 				this.#say(
@@ -343,23 +350,26 @@ class FileWork {
 		return earlier;
 	}
 
-	/** What to do about an error in a block's code, on a line of its own. */
-	#advice(block: SourceBlock, problem: string): string {
+	/** What to do about a block that can't be saved, on a line of its own. */
+	#advice(block: SourceBlock, troubles: Trouble[]): string {
 		const earlier = this.#remember(block);
 		const keep = isMarkdown(this.#file) ? "keep" : "data-keep";
-		if (/^it(?:s HTML has| asks a question) /.test(problem))
-			return `\n  Write its output by hand, and add ${keep} to that.`;
-		if (!/^\w+(?:\.\w+)*: |^\w*(?:Error|Exception)$/.test(problem)) return "";
+		const error = troubles.find(({ kind }) => kind === "error");
+		if (!error)
+			return troubles.some(({ kind }) => kind === "asks" || kind === "html")
+				? `\n  Write its output by hand, and add ${keep} to that.`
+				: "";
+		const { type, message } = error;
 		let next = `To show this error on purpose, write it as the output yourself, and add ${keep} to that.`;
-		if (problem.startsWith("ModuleNotFoundError"))
+		if (type === "ModuleNotFoundError")
 			next = "Add the package that it comes from to packages.";
-		else if (problem.startsWith("FileNotFoundError"))
+		else if (type === "FileNotFoundError")
 			next =
 				"A browser can't see the files on your computer. Load it by its web address with open_url from pyodide.http, or put the data in the code.";
-		else if (problem.includes("TLS not supported"))
+		else if (message.includes("TLS not supported"))
 			next =
 				"Python in a browser can't open its own connections. Load the address with open_url from pyodide.http first.";
-		else if (problem.startsWith("NameError") && earlier)
+		else if (type === "NameError" && earlier)
 			next = `The block on line ${earlier} shares its variables, and it failed first. Fix that one.`;
 		return `\n  ${next}`;
 	}
@@ -543,6 +553,12 @@ class FileWork {
 		);
 	}
 }
+
+const messageOf = (troubles: Trouble[]) =>
+	troubles
+		.map(({ message }) => message)
+		.join(" ")
+		.trim();
 
 const isFigure = (output: Output): output is Figure => output.kind === "figure";
 

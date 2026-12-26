@@ -3,6 +3,7 @@
 
 import { colorsOf, contrast, isDark } from "./colors.ts";
 import { isText, savedText, themeOf } from "./format.ts";
+import type { RunOutput, RunProblem } from "./report.ts";
 import { LONGEST_ANSWER } from "./runtimes/answer.ts";
 import { MOST_RESULTS, MOST_TEXT, type RunEvent } from "./runtimes/types.ts";
 import { overwrite, withoutColors, writeText } from "./text.ts";
@@ -66,6 +67,10 @@ export class OutputView {
 	#unloaded = 0;
 	/** The code ended with an error, so its last line should be in view. */
 	#ended = false;
+	/** What went wrong in this run, for its report. */
+	problems: RunProblem[] = [];
+	/** What this run showed, for its report. Printed text can still grow, so it's an element. */
+	#shown: (RunOutput | HTMLElement)[] = [];
 	/** Figures with a clear background, and the colors they were drawn in. */
 	readonly #drawn = new Map<HTMLImageElement, ReturnType<typeof colorsOf>>();
 	#sources: HTMLSourceElement[] = [];
@@ -82,6 +87,16 @@ export class OutputView {
 	get spoken(): string {
 		this.#write();
 		return this.#spoken;
+	}
+
+	/** What the run has shown so far, without what Callie says about it. */
+	get shown(): RunOutput[] {
+		this.#write();
+		return this.#shown.map((item) =>
+			item instanceof HTMLElement
+				? { kind: "text", text: item.textContent ?? "" }
+				: item,
+		);
 	}
 
 	/** Whether this shows what the author saved, and not a run. */
@@ -116,6 +131,7 @@ export class OutputView {
 	start(): void {
 		const height = this.element.offsetHeight;
 		this.clear();
+		this.#shown = [];
 		this.#running = true;
 		if (height === 0) return;
 		this.element.style.minBlockSize = `${height}px`;
@@ -218,6 +234,7 @@ export class OutputView {
 			: "This showed more results than Callie keeps, so the rest are left out.";
 		if (this.#cuts.has(text)) return;
 		this.#cuts.add(text);
+		this.problems.push({ kind: "cut", message: text });
 		this.note(text);
 	}
 
@@ -250,6 +267,7 @@ export class OutputView {
 			else {
 				const pre = make("pre", "text printed", "output-text");
 				pre.append(span);
+				this.#shown.push(pre);
 				this.element.insertBefore(pre, this.#question);
 			}
 		}
@@ -268,9 +286,14 @@ export class OutputView {
 			this.cut({ kind: "cut" });
 			return;
 		}
-		if (event.html !== undefined) this.#add(this.#rich(event.html));
-		else this.#add(make("pre", "text value", "output-text value", event.text));
-		this.#speak(event.text);
+		const { html, text } = event;
+		if (html !== undefined) this.#add(this.#rich(html), { kind: "html", html });
+		else
+			this.#add(make("pre", "text value", "output-text value", text), {
+				kind: "text",
+				text,
+			});
+		this.#speak(text);
 	}
 
 	/** Shows HTML in a frame that can't run scripts or reach the page's styles. */
@@ -321,28 +344,26 @@ export class OutputView {
 	): void {
 		if (!this.#hasRoom()) return;
 		const image = make("img", "figure", "figure");
-		image.src = `data:image/png;base64,${event.data}`;
-		image.width = event.width;
-		image.height = event.height;
-		image.alt = alt;
+		const { width, height } = event;
+		const src = `data:image/png;base64,${event.data}`;
+		Object.assign(image, { src, width, height, alt });
 		if (event.clear) {
 			this.#drawn.set(image, colors);
 			image.style.setProperty("--_paper", colors.paper);
 		}
 		image.addEventListener("load", () => this.#settle());
-		this.#add(image);
+		this.#add(image, { kind: "figure", src, width, height, alt });
 		this.#speak(`Figure: ${alt}`);
 	}
 
 	/** The error itself stands out, and the lines that led to it stay quiet. */
-	error({ traceback, message }: EventOf<"error">): void {
+	error({ type, traceback, message }: EventOf<"error">): void {
 		const end = traceback.endsWith(message) ? message.length : 0;
 		const start = traceback.lastIndexOf("\n", traceback.length - end - 1) + 1;
+		const last = traceback.slice(start);
+		this.problems.push({ kind: "error", type, message: last });
 		const pre = make("pre", "text traceback", "output-text traceback");
-		pre.append(
-			traceback.slice(0, start),
-			make("span", "error", "error", traceback.slice(start)),
-		);
+		pre.append(traceback.slice(0, start), make("span", "error", "error", last));
 		// Its last line says what went wrong, even under a tall figure.
 		this.#ended = true;
 		this.#add(pre);
@@ -353,8 +374,10 @@ export class OutputView {
 		this.#add(make("p", "note", "note", text));
 	}
 
-	#add(element: Element): void {
+	/** Adds something under the rest. `shown` is what the run's report has for it. */
+	#add(element: Element, shown?: RunOutput): void {
 		this.#write();
+		if (shown) this.#shown.push(shown);
 		// Anything printed after this starts a new piece of text.
 		this.#stream = undefined;
 		this.element.insertBefore(element, this.#question);

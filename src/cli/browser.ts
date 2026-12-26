@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Browser, BrowserType, Page } from "@playwright/test";
 import type { CalliePy } from "../element.ts";
+import type { RunProblem } from "../report.ts";
 import { plainHtml } from "./html.ts";
 import { Problem } from "./problem.ts";
 
@@ -14,10 +15,20 @@ export type Shown =
 	| { kind: "figure"; png: Buffer; width: number; height: number }
 	| { kind: "html"; html: string };
 
+/** Why a run's output can't be saved. */
+export interface Trouble {
+	/**
+	 * What the block says went wrong, or what the command does: it asks a
+	 * question, never ends, was stopped, has HTML to write by hand, or is gone.
+	 */
+	kind: RunProblem["kind"] | "asks" | "late" | "stopped" | "html" | "gone";
+	message: string;
+	type?: string;
+}
+
 export interface Run {
 	shown: Shown[];
-	/** Why its output can't be saved. */
-	problem?: string;
+	troubles: Trouble[];
 }
 
 export interface PageBlock {
@@ -115,38 +126,59 @@ export async function openPage(
 	const blocks = await page.evaluate(() =>
 		[...document.querySelectorAll<CalliePy>("callie-py")].map((block) => ({
 			code: block.code,
-			host: block.shadowRoot
-				?.querySelector("[part~=place]")
-				?.textContent?.replace("Runs on ", ""),
+			host: block.host,
 		})),
 	);
 	return { page, blocks };
 }
 
-/** Runs one block and reads what it shows. */
+/** Runs one block, and says what it showed and what went wrong. */
 export async function runBlock(page: Page, index: number): Promise<Run> {
-	const { shown, problem } = await page.evaluate(runInPage, {
+	const { report, asks, late } = await page.evaluate(runInPage, {
 		index,
 		longest: LONGEST_RUN,
 	});
-	const problems = problem ? [problem] : [];
-	const run: Run = {
-		shown: shown.map((item) => {
-			if (item.kind === "figure") {
-				const { kind, data, width, height } = item;
-				return { kind, png: Buffer.from(data, "base64"), width, height };
-			}
-			if (item.kind === "text") return item;
-			const { html, others } = plainHtml(item.html);
-			if (others.length > 0)
-				problems.push(
-					`its HTML has <${others.join(">, <")}>, which callie doesn't save.`,
-				);
-			return { kind: "html", html };
-		}),
-	};
-	if (problems.length > 0) run.problem = problems.join(" ");
-	return run;
+	const only = (kind: Trouble["kind"], message: string): Run => ({
+		shown: [],
+		troubles: [{ kind, message }],
+	});
+	if (!report) return only("gone", "it's gone from the page.");
+	if (asks)
+		return only(
+			"asks",
+			"it asks a question with input(), and nobody is there to answer.",
+		);
+	if (late)
+		return only(
+			"late",
+			`it was still running after ${LONGEST_RUN / 1000} seconds.`,
+		);
+	const { result, outputs, problems } = report;
+	const troubles: Trouble[] = [...problems];
+	if (troubles.length === 0 && result !== "done")
+		troubles.push({
+			kind: "stopped",
+			message:
+				result === "stopped"
+					? "it stopped before it finished."
+					: "it didn't run.",
+		});
+	const shown = outputs.map((output): Shown => {
+		if (output.kind === "text") return output;
+		if (output.kind === "figure") {
+			const { kind, src, width, height } = output;
+			const png = Buffer.from(src.slice(src.indexOf(",") + 1), "base64");
+			return { kind, png, width, height };
+		}
+		const { html, others } = plainHtml(output.html);
+		if (others.length > 0)
+			troubles.push({
+				kind: "html",
+				message: `its HTML has <${others.join(">, <")}>, which callie doesn't save.`,
+			});
+		return { kind: "html", html };
+	});
+	return { shown, troubles };
 }
 
 /** This runs in the page, so it can't use anything outside itself. */
@@ -157,16 +189,10 @@ async function runInPage({
 	index: number;
 	longest: number;
 }) {
-	type Found =
-		| { kind: "text"; text: string }
-		| { kind: "figure"; data: string; width: number; height: number }
-		| { kind: "html"; html: string };
-	const shown: Found[] = [];
-	const answer = (problem?: string) => ({ shown, problem });
 	const block = document.querySelectorAll<CalliePy>("callie-py")[index];
-	if (!block) return answer("it's gone from the page.");
+	let [asks, late] = [false, false];
+	if (!block) return { asks, late };
 
-	let late = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const watch = () => {
 		clearTimeout(timer);
@@ -177,53 +203,17 @@ async function runInPage({
 		}, longest);
 	};
 	// Nobody is here to answer input().
-	let asks = false;
 	const listen = setInterval(() => {
 		if (!block.shadowRoot?.querySelector("[part~=question]")) return;
 		asks = true;
 		block.stop();
 	}, 100);
 	block.addEventListener("callie-state", watch);
-	await block.run();
+	const report = await block.run();
 	block.removeEventListener("callie-state", watch);
 	clearInterval(listen);
 	clearTimeout(timer);
-	if (asks)
-		return answer(
-			"it asks a question with input(), and nobody is there to answer.",
-		);
-	if (late)
-		return answer(`it was still running after ${longest / 1000} seconds.`);
-
-	const problems: string[] = [];
-	let failed = false;
-	const output = block.shadowRoot?.querySelector("[part~=output]");
-	const status = block.shadowRoot?.querySelector("[part~=status]")?.textContent;
-	const saved = output?.part.contains("saved");
-	for (const item of output?.children ?? []) {
-		const has = (part: string) => item.part.contains(part);
-		if (has("problem")) return answer(item.textContent ?? "");
-		if (saved) return answer(status || "it didn't run.");
-		if (has("traceback")) {
-			failed = true;
-			problems.push(item.querySelector("[part~=error]")?.textContent ?? "");
-		} else if (has("note") && !failed) problems.push(item.textContent ?? "");
-		else if (has("output-text"))
-			shown.push({ kind: "text", text: item.textContent ?? "" });
-		else if (item instanceof HTMLImageElement)
-			shown.push({
-				kind: "figure",
-				data: item.src.slice(item.src.indexOf(",") + 1),
-				// Its properties say how big it is on this page, which may shrink it.
-				width: Number(item.getAttribute("width")),
-				height: Number(item.getAttribute("height")),
-			});
-		else if (item instanceof HTMLIFrameElement)
-			shown.push({ kind: "html", html: item.srcdoc.split("<body>")[1] ?? "" });
-	}
-	if (problems.length === 0 && status?.startsWith("Stopped"))
-		problems.push("it stopped before it finished.");
-	return answer(problems.join(" ") || undefined);
+	return { report, asks, late };
 }
 
 /** Whether two PNGs look the same. Python can round the odd pixel differently. */

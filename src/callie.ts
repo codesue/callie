@@ -3,6 +3,7 @@
 import { CalliePy } from "./element.ts";
 
 export type { CallieState } from "./element.ts";
+export type { RunOutput, RunProblem, RunReport } from "./report.ts";
 export { CalliePy };
 
 if (typeof customElements !== "undefined" && !customElements.get("callie-py"))
