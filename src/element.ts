@@ -364,6 +364,17 @@ export class CalliePy extends Base {
 			);
 			return "failed";
 		}
+		const waiting = this.#member.wait(signal);
+		if (waiting) {
+			this.#setState("queued");
+			this.#status.say("Waiting for the other blocks to finish");
+			await waiting;
+			this.#status.say(null);
+			if (signal.aborted) {
+				this.#finish("stopped");
+				return "stopped";
+			}
+		}
 		const host = serverOf(place);
 		if (host && !(await this.#questions.agreesTo(host, signal))) {
 			this.#status.say(null);

@@ -6,6 +6,7 @@ import { plural } from "./text.ts";
 
 /** What a session does with a block. */
 interface Block extends HTMLElement {
+	readonly state: string;
 	run(): Promise<RunReport>;
 	stop(): Promise<void>;
 }
@@ -39,6 +40,10 @@ export class Member {
 	readonly #hooks: Hooks;
 	/** Set on a session's first block while it runs them all. */
 	#stopAll: AbortController | undefined;
+	/** The block that Run all is at. */
+	#turn: Member | undefined;
+	/** Blocks that wait for Run all, and how to let each one go. */
+	readonly #waiting = new Map<Member, () => void>();
 	/** What Run all says beside it, when there's news. */
 	#news = "";
 
@@ -142,8 +147,24 @@ export class Member {
 		return this.#stopAll !== undefined;
 	}
 
+	/** Stops Run all, and every block in the session that's waiting to run. */
 	stopAll(): void {
 		this.#stopAll?.abort();
+		for (const { block } of this.group)
+			if (block.state === "queued") block.stop();
+	}
+
+	/**
+	 * Waits until Run all is over, or gets to this block. A run in between would
+	 * change variables that the blocks after it use. Undefined if there's no wait.
+	 */
+	wait(signal: AbortSignal): Promise<void> | undefined {
+		const runner = this.group.find((member) => member.#stopAll);
+		if (!runner || runner.#turn === this) return undefined;
+		return new Promise((go) => {
+			runner.#waiting.set(this, go);
+			signal.addEventListener("abort", () => go(), { once: true });
+		});
 	}
 
 	/** Runs the session's blocks in order, until one doesn't finish. */
@@ -152,7 +173,10 @@ export class Member {
 		this.#stopAll = new AbortController();
 		const { signal } = this.#stopAll;
 		let last = "";
-		for (const [i, { block }] of group.entries()) {
+		for (const [i, member] of group.entries()) {
+			const { block } = member;
+			this.#turn = member;
+			this.#waiting.get(member)?.();
 			this.#say(`Running ${i + 1} of ${group.length}`);
 			const stop = () => block.stop();
 			signal.addEventListener("abort", stop);
@@ -163,10 +187,12 @@ export class Member {
 			if (result !== "skipped") last = `Stopped at block ${i + 1}`;
 			break;
 		}
-		this.#stopAll = undefined;
+		this.#stopAll = this.#turn = undefined;
 		this.#say(last);
 		if (this.name) describeSoon(this.name);
 		if (last) this.#hooks.speak(last);
+		for (const go of this.#waiting.values()) go();
+		this.#waiting.clear();
 	}
 
 	/** Tells the block that its variables are gone. Returns whether it had any. */

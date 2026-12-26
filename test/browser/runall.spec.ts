@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
+import type { Page } from "@playwright/test";
 import { block, expect, open, parts, test } from "./helpers.ts";
 
 const SESSION = 'session="moons"';
@@ -79,6 +80,101 @@ test("stops at the first error, and at the reader's word", async ({ page }) => {
 	await expect(all).toHaveText("Run all 3 Stopped at block 2");
 	await expect(second.status).toHaveText(/^Stopped/);
 	await expect(third.output).toBeHidden();
+});
+
+/** Three blocks that share a total. The middle one takes a while. */
+const TOTAL =
+	block("runs = globals().get('runs', 0) + 1\ntotal = 0\nruns", SESSION) +
+	block("import asyncio\nawait asyncio.sleep(3)\ntotal += 5", SESSION) +
+	block("print('total', globals().get('total'))", SESSION);
+
+/** Opens those, and notes which block starts each time one does. */
+async function openTotal(page: Page) {
+	await open(page, TOTAL);
+	await page.evaluate(() => {
+		const starts: number[] = [];
+		Object.assign(window, { starts });
+		document.addEventListener("callie-state", ({ target, detail }) => {
+			const blocks = [...document.querySelectorAll("callie-py")];
+			if (detail.state === "running")
+				starts.push(
+					blocks.indexOf(target as HTMLElementTagNameMap["callie-py"]),
+				);
+		});
+	});
+	return {
+		one: parts(page, 0),
+		two: parts(page, 1),
+		three: parts(page, 2),
+		all: parts(page).host.locator(".all"),
+		starts: () =>
+			page.evaluate(() => (window as unknown as { starts: number[] }).starts),
+	};
+}
+
+const WAITING = "Waiting for the other blocks to finish";
+const FINISHED = "Run all 3 They share variables (moons)";
+
+test("a block that's run again waits for Run all", async ({ page }) => {
+	const { one, two, three, all, starts } = await openTotal(page);
+	await all.click();
+	await expect(two.status).toHaveText("Running");
+	await one.run.click();
+	await expect(one.status).toHaveText(WAITING);
+	await expect(three.output).toHaveText("total 5");
+	await expect(one.output).toHaveText("2");
+	await expect(all).toHaveText(FINISHED);
+	expect(await starts()).toEqual([0, 1, 2, 0]);
+});
+
+test("a block that's run before its turn runs once, in its turn", async ({
+	page,
+}) => {
+	const { one, two, three, all, starts } = await openTotal(page);
+	await all.click();
+	await expect(two.status).toHaveText("Running");
+	await three.run.click();
+	await expect(three.status).toHaveText(WAITING);
+	// One that's waiting can still be stopped.
+	await one.run.click();
+	await one.stop.click();
+	await expect(one.status).toHaveText("Stopped");
+	await expect(three.output).toHaveText("total 5");
+	await expect(all).toHaveText(FINISHED);
+	await expect(three.run).toBeVisible();
+	expect(await starts()).toEqual([0, 1, 2]);
+});
+
+test("Stop all stops the blocks that wait, too", async ({ page }) => {
+	const { one, two, three, all, starts } = await openTotal(page);
+	await all.click();
+	await expect(two.status).toHaveText("Running");
+	await one.run.click();
+	await all.click();
+	await expect(all).toHaveText("Run all 3 Stopped at block 2");
+	await expect(one.status).toHaveText("Stopped");
+	await expect(two.status).toHaveText(/^Stopped/);
+	// If the first block still had a turn, it would come before this one's.
+	await three.run.click();
+	await expect(three.output).toContainText("total");
+	expect(await starts()).toEqual([0, 1, 2]);
+});
+
+test("Stop all stops a block that waited before Run all", async ({ page }) => {
+	const { one, two, three, all, starts } = await openTotal(page);
+	await one.run.click();
+	await expect(one.output).toHaveText("1");
+	await two.run.click();
+	await expect(two.status).toHaveText("Running");
+	await three.run.click();
+	await all.click();
+	await expect(all).toHaveText(/^Stop all/);
+	await all.click();
+	await expect(one.status).toHaveText("Stopped");
+	await expect(three.status).toHaveText("Stopped");
+	// The one that was already running isn't part of it.
+	await expect(two.status).toHaveText("Done, with nothing to show");
+	expect(await starts()).toEqual([0, 1]);
 });
 
 test("Run all works with only a keyboard", async ({ page }) => {
