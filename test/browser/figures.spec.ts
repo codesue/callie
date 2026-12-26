@@ -1,8 +1,6 @@
 // Figures match the block they're in, whatever its theme or look.
 
-import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { promisify } from "node:util";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import { block, expect, open, parts, test } from "./helpers.ts";
@@ -182,14 +180,6 @@ test("code that picks its own style keeps it", async ({ page }) => {
 	await expect(at(2).status).toContainText("Run again to redraw it.");
 	await expect(at(1).status).toBeEmpty();
 	await expect(at(3).status).toBeEmpty();
-});
-
-test("a figure with its own style is the one Matplotlib would draw", async () => {
-	const { CALLIE_PYTHON = "python3" } = process.env;
-	const { stdout } = await promisify(execFile)(CALLIE_PYTHON, [
-		"test/figures.py",
-	]);
-	expect(stdout).toBe("");
 });
 
 test("figures from a server take the block's ink too", async ({ page }) => {

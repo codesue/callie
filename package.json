@@ -71,6 +71,7 @@
 		"dev": "npm run site && node scripts/serve.ts",
 		"site": "npm run build && node scripts/site.ts && html-validate _site/index.html",
 		"test": "npm run build && vitest run",
+		"test:python": "node scripts/test-python.ts",
 		"test:browser": "npm run site && playwright test",
 		"test:packed": "npm run build && node scripts/test-packed.ts",
 		"test:astro": "npm run build && node scripts/test-astro.ts",

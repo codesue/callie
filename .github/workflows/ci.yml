@@ -1,5 +1,6 @@
 # Checks every push to main and every pull request: formatting, types, unit
-# tests, the packed npm package, and the browser tests in three browsers.
+# tests, Python tests, the packed npm package, and the browser tests in three
+# browsers.
 name: CI
 
 on:
@@ -27,6 +28,22 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: "*/requirements.txt"
+      - run: pip install -r test/requirements.txt
+      - run: npm run test:python
 
   browsers:
     runs-on: ubuntu-latest
