@@ -87,7 +87,7 @@
 		"@codemirror/view": "6.44.5",
 		"@codesue/bartleby": "0.3.2",
 		"@lezer/highlight": "1.2.5",
-		"@playwright/test": "1.63.0",
+		"@playwright/test": "1.66.1",
 		"@types/mdast": "4.0.4",
 		"@types/node": "24.19.5",
 		"esbuild": "0.28.2",
@@ -107,6 +107,6 @@
 	},
 	"overrides": {
 		"katex": "$katex",
-		"playwright-core": "1.63.0"
+		"playwright-core": "1.66.1"
 	}
 }
