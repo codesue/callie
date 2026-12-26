@@ -1,8 +1,9 @@
-// Uses Callie in the real Safari on a Mac, the way a reader would. Playwright can't
-// open Safari, so this talks to safaridriver, which comes with it. Before the first
-// time, run: sudo safaridriver --enable
+// Uses Callie in the real Safari on a Mac, the way a reader would. With --iphone, it
+// uses Safari on a simulated iPhone, which comes with Xcode. Playwright can't open
+// Safari, so this talks to safaridriver, which comes with it. Before the first time,
+// run: sudo safaridriver --enable
 
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const SITE = "http://localhost:4173";
 const DRIVER = "http://localhost:4445";
+const onPhone = process.argv.includes("--iphone");
 
 /** In milliseconds. The first run on a page starts Python, which is slow on CI. */
 const PATIENCE = 60_000;
@@ -82,8 +84,8 @@ const output = (index = 0) =>
 	`at(${index}, ".output").innerText.trim().replace(/\\s+/g, " ")`;
 const status = (index = 0) => `at(${index}, ".status").innerText.trim()`;
 
-/** Moves the mouse to part of a block, and clicks. */
-async function click(part: string, index = 0): Promise<void> {
+/** Presses part of a block, with the mouse or a finger. */
+async function press(part: string, index = 0): Promise<void> {
 	const origin = await look(
 		`(at(${index}, "${part}").scrollIntoView({ block: "nearest" }), at(${index}, "${part}"))`,
 	);
@@ -91,7 +93,8 @@ async function click(part: string, index = 0): Promise<void> {
 		actions: [
 			{
 				type: "pointer",
-				id: "mouse",
+				id: "pointer",
+				parameters: { pointerType: onPhone ? "touch" : "mouse" },
 				actions: [
 					{ type: "pointerMove", origin, x: 0, y: 0 },
 					{ type: "pointerDown", button: 0 },
@@ -100,20 +103,40 @@ async function click(part: string, index = 0): Promise<void> {
 			},
 		],
 	});
+	// On an iPhone, the finger stays down until this.
+	await ask("DELETE", `${session}/actions`);
 }
 
-/** Types these one after another. An array is keys pressed together. */
-async function type(...presses: (string | string[])[]): Promise<void> {
+/** Presses these keys one after another. An array is keys pressed together. */
+async function keys(...presses: (string | string[])[]): Promise<void> {
 	const actions = presses.flatMap((press) => {
-		const keys = typeof press === "string" ? [press] : press;
+		const together = typeof press === "string" ? [press] : press;
 		return [
-			...keys.map((value) => ({ type: "keyDown", value })),
-			...keys.toReversed().map((value) => ({ type: "keyUp", value })),
+			...together.map((value) => ({ type: "keyDown", value })),
+			...together.toReversed().map((value) => ({ type: "keyUp", value })),
 		];
 	});
 	await ask("POST", `${session}/actions`, {
 		actions: [{ type: "key", id: "keyboard", actions }],
 	});
+}
+
+/**
+ * Types in the field that has the keyboard. The driver's keys don't type on an iPhone,
+ * so there the text goes in the way its own keyboard puts it.
+ */
+async function type(text: string): Promise<void> {
+	if (onPhone)
+		await look(`document.execCommand("insertText", false, "${text}")`);
+	else await keys(...text);
+}
+
+/** Answers the question that a block asks. */
+async function answer(text: string, index = 0): Promise<void> {
+	await expect(`!!at(${index}, ".answer:focus")`, true);
+	await type(text);
+	if (onPhone) await press(".enter", index);
+	else await keys(KEY.return);
 }
 
 /** Opens a page with these blocks, each one a list of attributes and some code. */
@@ -125,6 +148,7 @@ async function open(
 		code.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 	const html = `<!DOCTYPE html>
 <html lang="en"><meta charset="utf-8"><title>Test page</title>
+<meta name="viewport" content="width=device-width">
 <meta name="callie-pyodide-src" content="${SITE}/pyodide/">
 <script type="module" src="/dist/callie.js"></script>
 ${blocks.map(([attributes, code]) => `<callie-py ${attributes}><pre><code>${escaped(code)}</code></pre></callie-py>`).join("\n")}
@@ -141,16 +165,34 @@ ${blocks.map(([attributes, code]) => `<callie-py ${attributes}><pre><code>${esca
 // ---------- What a reader does ----------
 
 const tests: Record<string, () => Promise<void>> = {
+	"TRIAL: small text does zoom": async () => {
+		await open([["", "1"]]);
+		await look(`(document.body.insertAdjacentHTML("afterbegin", '<input id="tiny" style="font-size:9px">'), 1)`);
+		const origin = await look("document.querySelector('#tiny')");
+		await ask("POST", `${session}/actions`, { actions: [{ type: "pointer", id: "pointer", parameters: { pointerType: onPhone ? "touch" : "mouse" }, actions: [{ type: "pointerMove", origin, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+		await ask("DELETE", `${session}/actions`);
+		await wait(1500);
+		console.log("  scale", await look("[visualViewport.scale, document.activeElement.id, visualViewport.height, innerHeight]"));
+	},
 	"runs code, then runs it again after an edit": async () => {
 		await open([["", "6 * 7"]]);
-		await click(".run");
+		await press(".run");
 		await expect(output(), "42");
-		await click(".code");
-		await type(KEY.end, "0", [KEY.shift, KEY.return]);
+		await press(".code");
+		if (onPhone) {
+			await expect('!!at(0, ".input:focus")', true);
+			await type("0");
+			await press(".run");
+			await expect(output(), "420");
+			await press(".reset");
+			await expect("all[0].code", "6 * 7");
+			return;
+		}
+		await keys(KEY.end, "0", [KEY.shift, KEY.return]);
 		await expect(output(), "420");
 		// Tab moves on, and never types a tab. Safari skips buttons unless a setting
 		// says not to, so it goes to Run or to the field after the block.
-		await type(KEY.tab);
+		await keys(KEY.tab);
 		await expect(
 			'!!all[0].shadowRoot.activeElement?.closest(".cm-editor")',
 			false,
@@ -158,9 +200,21 @@ const tests: Record<string, () => Promise<void>> = {
 		await expect("all[0].code", "6 * 70");
 	},
 
+	"fits the screen, and doesn't zoom in": async () => {
+		await open([["", `print("${"Io ".repeat(60)}")`]]);
+		await press(".run");
+		await expect(`${output()}.startsWith("Io Io")`, true);
+		await press(".code");
+		await wait(1000);
+		await expect(
+			"document.scrollingElement.scrollWidth <= innerWidth && visualViewport.scale === 1",
+			true,
+		);
+	},
+
 	"copies the code": async () => {
 		await open([["", "6 * 7"]]);
-		await click(".copy");
+		await press(".copy");
 		await expect(`at(0, ".spoken[role=status]").textContent`, "Copied.");
 	},
 
@@ -170,14 +224,14 @@ const tests: Record<string, () => Promise<void>> = {
 			["", "print('fine')"],
 		]);
 		for (let time = 0; time < 3; time++) {
-			await click(".run");
+			await press(".run");
 			await expect("all[0].state", "running");
 			await wait(500);
-			await click(".run");
+			await press(".run");
 			await expect(status(), "Stopped");
-			await click(".run", 1);
+			await press(".run", 1);
 			await expect(output(1), "fine");
-			await click(".reset", 1);
+			await press(".reset", 1);
 		}
 	},
 
@@ -201,9 +255,9 @@ except Exception as error:
 				"import moons",
 			],
 		]);
-		await click(".run");
+		await press(".run");
 		await expect(output(), "JsException JsException");
-		await click(".run", 1);
+		await press(".run", 1);
 		await expect(
 			output(1),
 			"Couldn't download moons. Check your connection, then press Run to try again.",
@@ -224,9 +278,9 @@ except Exception as error:
 			],
 			POLICY,
 		);
-		await click(".run");
+		await press(".run");
 		await expect('at(0, ".output img")?.naturalWidth > 0', true);
-		await click(".run", 1);
+		await press(".run", 1);
 		await expect(
 			'at(1, ".output iframe")?.contentDocument.body.innerText.trim() ?? ""',
 			"Io",
@@ -236,7 +290,7 @@ except Exception as error:
 	"asks a question, or says why it can't": async () => {
 		await open([["", 'name = input("Your name? ")\nprint("Hi,", name)']]);
 		const canWait = await look<boolean>('"Suspending" in WebAssembly');
-		await click(".run");
+		await press(".run");
 		if (!canWait) {
 			await expect(
 				output(),
@@ -244,8 +298,7 @@ except Exception as error:
 			);
 			return;
 		}
-		await expect('!!at(0, ".answer:focus")', true);
-		await type(..."Io", KEY.return);
+		await answer("Io");
 		await expect(output(), "Your name? Io Hi, Io");
 	},
 
@@ -259,16 +312,15 @@ except Exception as error:
 			ISOLATED,
 		);
 		await expect("crossOriginIsolated", true);
-		await click(".run");
-		await expect('!!at(0, ".answer:focus")', true);
-		await type(..."Io", KEY.return);
+		await press(".run");
+		await answer("Io");
 		await expect("all[0].state", "idle");
-		await click(".run", 1);
+		await press(".run", 1);
 		await expect("all[1].state", "running");
 		await wait(500);
-		await click(".run", 1);
+		await press(".run", 1);
 		await expect("all[1].state", "idle");
-		await click(".run", 2);
+		await press(".run", 2);
 		await expect(output(2), "'Io'");
 	},
 };
@@ -297,6 +349,48 @@ async function start(
 	throw new Error(`${command} didn't start.`);
 }
 
+/** Starts the newest simulated iPhone here, opens Safari on it, and returns its ID. */
+function startPhone(): string {
+	const run = (command: string, ...args: string[]) =>
+		execFileSync(command, args, { encoding: "utf8" });
+	const simctl = (...args: string[]) => run("xcrun", "simctl", ...args);
+	const { devices } = JSON.parse(
+		simctl("list", "devices", "available", "--json"),
+	) as { devices: Record<string, { name: string; udid: string }[]> };
+	const phone = Object.keys(devices)
+		.filter((system) => system.includes("iOS"))
+		.sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+		.flatMap((system) => devices[system] ?? [])
+		.findLast(({ name }) => /^iPhone \d+$/.test(name));
+	if (!phone) throw new Error("Xcode has no iPhone to simulate.");
+	// The driver gives up if it has to wait for either of these.
+	const xcode = run("xcode-select", "-p").trim();
+	const app = path.join(xcode, "Applications/Simulator.app");
+	run("open", app, "--args", "-CurrentDeviceUDID", phone.udid);
+	simctl("bootstatus", phone.udid, "-b");
+	// Safari's tips for a new phone would get the first few taps.
+	const tips = ["com.apple.TipKit.HideAllTips", "-bool", "YES"];
+	const safari = "com.apple.mobilesafari";
+	simctl("spawn", phone.udid, "defaults", "write", safari, ...tips);
+	simctl("launch", phone.udid, safari);
+	return phone.udid;
+}
+
+/** Opens Safari, and says which one it is. */
+async function connect(phone: string | undefined): Promise<string> {
+	const wanted = phone && {
+		platformName: "iOS",
+		"safari:useSimulator": true,
+		"safari:deviceUDID": phone,
+	};
+	const { sessionId, capabilities } = (await ask("POST", "/session", {
+		capabilities: { alwaysMatch: { browserName: "safari", ...wanted } },
+	})) as { sessionId: string; capabilities: Record<string, string> };
+	session = `/session/${sessionId}`;
+	const on = phone ? ` on ${capabilities["safari:deviceName"]}` : "";
+	return `Safari ${capabilities.browserVersion}${on}`;
+}
+
 let failures = 0;
 try {
 	await start(
@@ -304,12 +398,11 @@ try {
 		[path.join(root, "scripts/serve.ts")],
 		`${SITE}/dist/callie.js`,
 	);
+	const phone = onPhone ? startPhone() : undefined;
 	await start("safaridriver", ["-p", "4445"], `${DRIVER}/status`);
-	const { sessionId, capabilities } = (await ask("POST", "/session", {
-		capabilities: { alwaysMatch: { browserName: "safari" } },
-	})) as { sessionId: string; capabilities: Record<string, string> };
-	session = `/session/${sessionId}`;
-	console.log(`Safari ${capabilities.browserVersion}`);
+	// A phone that has only just started can miss the first try.
+	const first = connect(phone);
+	console.log(await (phone ? first.catch(() => connect(phone)) : first));
 	for (const [name, test] of Object.entries(tests)) {
 		const from = Date.now();
 		try {

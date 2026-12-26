@@ -1,0 +1,41 @@
+# Uses Callie in Safari on a Mac and on two simulated iPhones. Run it before a release, or after a change that
+# Safari might take differently: from the Actions tab, or with
+# gh workflow run safari.yml --ref <branch>
+# It never runs by itself, because a private repository pays about ten times as
+# much for a minute on a Mac as for one on Linux.
+name: Safari
+
+on:
+  push:
+    branches: [claude/dreamy-cori-yhx3lb]
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            on: macos-latest
+          # From Safari 27, input() can wait on any page. In 26, it says it can't.
+          - name: iPhone with iOS 27
+            on: xcode-27
+            options: --iphone
+          - name: iPhone with iOS 26
+            on: macos-26
+            options: --iphone
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: sudo safaridriver --enable
+      - run: npm run test:safari -- ${{ matrix.options }}
