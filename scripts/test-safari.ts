@@ -46,7 +46,6 @@ async function ask(
 	body?: unknown,
 ): Promise<unknown> {
 	const response = await fetch(DRIVER + address, {
-		signal: AbortSignal.timeout(100_000),
 		method,
 		...(body ? { body: JSON.stringify(body) } : {}),
 	});
@@ -82,9 +81,10 @@ async function expect(script: string, wanted: string | boolean): Promise<void> {
 }
 
 /** Every word of a block's output, with any space between them. */
-const output = (index = 0) =>
+const output = (index: number | string = 0) =>
 	`at(${index}, ".output").innerText.trim().replace(/\\s+/g, " ")`;
-const status = (index = 0) => `at(${index}, ".status").innerText.trim()`;
+const status = (index: number | string = 0) =>
+	`at(${index}, ".status").innerText.trim()`;
 
 /** Presses part of a block, with the mouse or a finger. */
 async function press(part: string, index = 0): Promise<void> {
@@ -167,14 +167,6 @@ ${blocks.map(([attributes, code]) => `<callie-py ${attributes}><pre><code>${esca
 // ---------- What a reader does ----------
 
 const tests: Record<string, () => Promise<void>> = {
-	"TRIAL: too wide is seen": async () => {
-		await open([["", "1"]]);
-		const all3 = "[document.scrollingElement.scrollWidth, innerWidth, screen.width, visualViewport.scale]";
-		console.log("  before", await look(all3));
-		await look(`(document.body.insertAdjacentHTML("afterbegin", '<div style="width:900px">wide</div>'), 1)`);
-		await wait(500);
-		console.log("  scale after", await look(all3));
-	},
 	"runs code, then runs it again after an edit": async () => {
 		await open([["", "6 * 7"]]);
 		await press(".run");
@@ -348,17 +340,15 @@ async function start(
 	throw new Error(`${command} didn't start.`);
 }
 
-/** Starts the newest simulated iPhone here, opens Safari on it, and returns its ID. */
-function startPhone(): string {
+/** Starts the newest simulated iPhone here, and opens Safari on it. */
+function startPhone(): void {
 	const run = (command: string, ...args: string[]) =>
 		execFileSync(command, args, { encoding: "utf8" });
 	const simctl = (...args: string[]) => run("xcrun", "simctl", ...args);
 	const { devices } = JSON.parse(
 		simctl("list", "devices", "available", "--json"),
 	) as { devices: Record<string, { name: string; udid: string }[]> };
-	console.log(run("sh", "-c", "sysctl hw.memsize hw.ncpu; xcode-select -p; sw_vers -productVersion"));
 	const phone = Object.keys(devices)
-		.filter((system) => system.includes(process.env.IOS ?? ""))
 		.filter((system) => system.includes("iOS"))
 		.sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
 		.flatMap((system) => devices[system] ?? [])
@@ -372,29 +362,26 @@ function startPhone(): string {
 		`${xcode}/Applications/Simulator.app`,
 		`${xcode}/../Applications/DeviceHub.app`,
 	].find(existsSync);
-	console.log("booted", new Date().toISOString().slice(11, 19));
-	if (app && process.env.OPEN) run("open", app, "--args", "-CurrentDeviceUDID", phone.udid);
+	if (app) run("open", app, "--args", "-CurrentDeviceUDID", phone.udid);
 	// Safari's tips for a new phone would get the first few taps.
 	const tips = ["com.apple.TipKit.HideAllTips", "-bool", "YES"];
 	const safari = "com.apple.mobilesafari";
 	simctl("spawn", phone.udid, "defaults", "write", safari, ...tips);
 	simctl("launch", phone.udid, safari);
-	console.log("phone is up", phone.name, app, execFileSync("uptime", { encoding: "utf8" }).trim());
-	return phone.udid;
 }
 
 /** Opens Safari, and says which one it is. */
-async function connect(phone: string | undefined): Promise<string> {
-	const wanted = phone && {
+async function connect(): Promise<string> {
+	const wanted = onPhone && {
 		platformName: "iOS",
 		"safari:useSimulator": true,
-		...(process.env.ASK === "udid" ? { "safari:deviceUDID": phone } : { "safari:deviceType": "iPhone" }),
+		"safari:deviceType": "iPhone",
 	};
 	const { sessionId, capabilities } = (await ask("POST", "/session", {
 		capabilities: { alwaysMatch: { browserName: "safari", ...wanted } },
 	})) as { sessionId: string; capabilities: Record<string, string> };
 	session = `/session/${sessionId}`;
-	const on = phone ? ` on ${capabilities["safari:deviceName"]}` : "";
+	const on = onPhone ? ` on ${capabilities["safari:deviceName"]}` : "";
 	return `Safari ${capabilities.browserVersion}${on}`;
 }
 
@@ -406,14 +393,13 @@ try {
 		`${SITE}/dist/callie.js`,
 	);
 	await start("safaridriver", ["-p", "4445"], `${DRIVER}/status`);
-	const phone = onPhone ? startPhone() : undefined;
+	if (onPhone) startPhone();
 	// A phone that has only just started can take a few tries.
 	for (let tries = 1; !session; tries++) {
 		try {
-			console.log(await connect(phone));
+			console.log(await connect());
 		} catch (error) {
-			console.log("TRIAL try", tries, new Date().toISOString().slice(11, 19), String(error).slice(0, 250), execFileSync("sh", ["-c", "uptime; sysctl vm.swapusage; memory_pressure | tail -1"], { encoding: "utf8" }).replaceAll("\n", " "));
-			if (!phone || tries === 8) throw error;
+			if (!onPhone || tries === 5) throw error;
 			await wait(10_000);
 		}
 	}
@@ -425,6 +411,9 @@ try {
 		} catch (error) {
 			failures++;
 			console.error(`✘ ${name}\n  ${error}`);
+			// What a reader would see in each block, to tell a slow one from a broken one.
+			const seen = `JSON.stringify([...all].map((block, i) => [block.state, ${status("i")}, ${output("i")}]))`;
+			console.error(`  blocks   ${await look(seen).catch(String)}`);
 		}
 	}
 } finally {
