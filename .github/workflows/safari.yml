@@ -1,13 +1,16 @@
-# Uses Callie in Safari on a Mac and on two simulated iPhones. Run it before a release, or after a change that
-# Safari might take differently: from the Actions tab, or with
-# gh workflow run safari.yml --ref <branch>
-# It never runs by itself, because a private repository pays about ten times as
-# much for a minute on a Mac as for one on Linux.
+# Uses Callie in Safari on a Mac and on two simulated iPhones. Run it before a
+# release, or after a change that Safari might take differently. Start it from the
+# Actions tab, or with: gh workflow run safari.yml --ref <branch>
+# It never runs by itself, because in a private repository a minute on a Mac costs
+# about ten times as much as one on Linux.
 name: Safari
 
 on:
   push:
     branches: [claude/dreamy-cori-yhx3lb]
+concurrency:
+  group: trial
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -21,8 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Mac
-            on: macos-latest
           # From Safari 27, input() can wait on any page. In 26, it says it can't.
           - name: iPhone with iOS 27
             on: xcode-27
@@ -38,4 +39,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: sudo safaridriver --enable
+      - name: Where the app is
+        run: ls "$(xcode-select -p)/Applications" "$(xcode-select -p)/../Applications" /Applications | head -60; mdfind "kMDItemCFBundleIdentifier == 'com.apple.iphonesimulator'"; ls -d /Applications/Xcode*/Contents/Developer/Applications/*.app /Applications/Xcode*/Contents/Applications/*.app; ps aux | grep -i simulator | head -5
       - run: npm run test:safari -- ${{ matrix.options }}

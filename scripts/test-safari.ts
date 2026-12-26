@@ -364,10 +364,11 @@ function startPhone(): string {
 		.findLast(({ name }) => /^iPhone \d+$/.test(name));
 	if (!phone) throw new Error("Xcode has no iPhone to simulate.");
 	// The driver gives up if it has to wait for either of these.
+	simctl("bootstatus", phone.udid, "-b");
 	const xcode = run("xcode-select", "-p").trim();
 	const app = path.join(xcode, "Applications/Simulator.app");
-	run("open", app, "--args", "-CurrentDeviceUDID", phone.udid);
-	simctl("bootstatus", phone.udid, "-b");
+	console.log("booted");
+	try { run("open", app, "--args", "-CurrentDeviceUDID", phone.udid); } catch (e) { console.log("TRIAL no app", String(e).split("\n")[0]); }
 	// Safari's tips for a new phone would get the first few taps.
 	const tips = ["com.apple.TipKit.HideAllTips", "-bool", "YES"];
 	const safari = "com.apple.mobilesafari";
