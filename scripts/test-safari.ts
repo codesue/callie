@@ -86,27 +86,42 @@ const output = (index: number | string = 0) =>
 const status = (index: number | string = 0) =>
 	`at(${index}, ".status").innerText.trim()`;
 
-/** Presses part of a block, with the mouse or a finger. */
+/**
+ * Presses part of a block, with the mouse or a finger. A busy simulator loses some
+ * taps, so this tries again if the page never gets a click. If the page gets one and
+ * the block ignores it, that's for the test to find.
+ */
 async function press(part: string, index = 0): Promise<void> {
-	const origin = await look(
-		`(at(${index}, "${part}").scrollIntoView({ block: "nearest" }), at(${index}, "${part}"))`,
-	);
-	await ask("POST", `${session}/actions`, {
-		actions: [
-			{
-				type: "pointer",
-				id: "pointer",
-				parameters: { pointerType: onPhone ? "touch" : "mouse" },
-				actions: [
-					{ type: "pointerMove", origin, x: 0, y: 0 },
-					{ type: "pointerDown", button: 0 },
-					{ type: "pointerUp", button: 0 },
-				],
-			},
-		],
-	});
-	// On an iPhone, the finger stays down until this.
-	await ask("DELETE", `${session}/actions`);
+	const origin = await look(`(() => {
+		window.clicked = false;
+		addEventListener("click", () => { window.clicked = true; }, { capture: true, once: true });
+		at(${index}, "${part}").scrollIntoView({ block: "nearest" });
+		return at(${index}, "${part}");
+	})()`);
+	for (let tries = 0; tries < 5; tries++) {
+		await ask("POST", `${session}/actions`, {
+			actions: [
+				{
+					type: "pointer",
+					id: "pointer",
+					parameters: { pointerType: onPhone ? "touch" : "mouse" },
+					actions: [
+						{ type: "pointerMove", origin, x: 0, y: 0 },
+						{ type: "pointerDown", button: 0 },
+						{ type: "pointerUp", button: 0 },
+					],
+				},
+			],
+		});
+		// On an iPhone, the finger stays down until this.
+		await ask("DELETE", `${session}/actions`);
+		if (tries) console.log("  TRIAL lost tap", part, index, "try", tries + 1);
+		for (let waits = 0; waits < 50; waits++) {
+			if (await look("window.clicked")) return;
+			await wait(100);
+		}
+	}
+	throw new Error(`The page never got a click on ${part}.`);
 }
 
 /** Presses these keys one after another. An array is keys pressed together. */

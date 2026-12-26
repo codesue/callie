@@ -26,7 +26,7 @@ jobs:
           - { name: E, on: macos-26, options: --iphone }
           - { name: F, on: macos-26, options: --iphone }
           - { name: G, on: macos-26, options: --iphone }
-          - { name: H, on: macos-26, options: --iphone }
+          - { name: Mac, on: macos-latest, options: "" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
