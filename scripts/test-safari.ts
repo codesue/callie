@@ -4,6 +4,7 @@
 // run: sudo safaridriver --enable
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -365,15 +366,19 @@ function startPhone(): string {
 	if (!phone) throw new Error("Xcode has no iPhone to simulate.");
 	// The driver gives up if it has to wait for either of these.
 	simctl("bootstatus", phone.udid, "-b");
+	// Xcode 27 has DeviceHub in place of the Simulator app.
 	const xcode = run("xcode-select", "-p").trim();
-	const app = path.join(xcode, "Applications/Simulator.app");
-	console.log("booted");
-	try { run("open", app, "--args", "-CurrentDeviceUDID", phone.udid); } catch (e) { console.log("TRIAL no app", String(e).split("\n")[0]); }
+	const app = [
+		`${xcode}/Applications/Simulator.app`,
+		`${xcode}/../Applications/DeviceHub.app`,
+	].find(existsSync);
+	if (app) run("open", app, "--args", "-CurrentDeviceUDID", phone.udid);
 	// Safari's tips for a new phone would get the first few taps.
 	const tips = ["com.apple.TipKit.HideAllTips", "-bool", "YES"];
 	const safari = "com.apple.mobilesafari";
 	simctl("spawn", phone.udid, "defaults", "write", safari, ...tips);
 	simctl("launch", phone.udid, safari);
+	console.log("phone is up", phone.name, app, execFileSync("uptime", { encoding: "utf8" }).trim());
 	return phone.udid;
 }
 
