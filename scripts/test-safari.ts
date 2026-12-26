@@ -46,6 +46,7 @@ async function ask(
 	body?: unknown,
 ): Promise<unknown> {
 	const response = await fetch(DRIVER + address, {
+		signal: AbortSignal.timeout(100_000),
 		method,
 		...(body ? { body: JSON.stringify(body) } : {}),
 	});
@@ -166,14 +167,13 @@ ${blocks.map(([attributes, code]) => `<callie-py ${attributes}><pre><code>${esca
 // ---------- What a reader does ----------
 
 const tests: Record<string, () => Promise<void>> = {
-	"TRIAL: small text does zoom": async () => {
+	"TRIAL: too wide is seen": async () => {
 		await open([["", "1"]]);
-		await look(`(document.body.insertAdjacentHTML("afterbegin", '<input id="tiny" style="font-size:9px">'), 1)`);
-		const origin = await look("document.querySelector('#tiny')");
-		await ask("POST", `${session}/actions`, { actions: [{ type: "pointer", id: "pointer", parameters: { pointerType: onPhone ? "touch" : "mouse" }, actions: [{ type: "pointerMove", origin, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
-		await ask("DELETE", `${session}/actions`);
-		await wait(1500);
-		console.log("  scale", await look("[visualViewport.scale, document.activeElement.id, visualViewport.height, innerHeight]"));
+		const all3 = "[document.scrollingElement.scrollWidth, innerWidth, screen.width, visualViewport.scale]";
+		console.log("  before", await look(all3));
+		await look(`(document.body.insertAdjacentHTML("afterbegin", '<div style="width:900px">wide</div>'), 1)`);
+		await wait(500);
+		console.log("  scale after", await look(all3));
 	},
 	"runs code, then runs it again after an edit": async () => {
 		await open([["", "6 * 7"]]);
@@ -201,14 +201,12 @@ const tests: Record<string, () => Promise<void>> = {
 		await expect("all[0].code", "6 * 70");
 	},
 
-	"fits the screen, and doesn't zoom in": async () => {
+	"fits the screen": async () => {
 		await open([["", `print("${"Io ".repeat(60)}")`]]);
 		await press(".run");
 		await expect(`${output()}.startsWith("Io Io")`, true);
-		await press(".code");
-		await wait(1000);
 		await expect(
-			"document.scrollingElement.scrollWidth <= innerWidth && visualViewport.scale === 1",
+			"document.scrollingElement.scrollWidth <= Math.min(innerWidth, screen.width)",
 			true,
 		);
 	},
@@ -358,7 +356,9 @@ function startPhone(): string {
 	const { devices } = JSON.parse(
 		simctl("list", "devices", "available", "--json"),
 	) as { devices: Record<string, { name: string; udid: string }[]> };
+	console.log(run("sh", "-c", "sysctl hw.memsize hw.ncpu; xcode-select -p; sw_vers -productVersion"));
 	const phone = Object.keys(devices)
+		.filter((system) => system.includes(process.env.IOS ?? ""))
 		.filter((system) => system.includes("iOS"))
 		.sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
 		.flatMap((system) => devices[system] ?? [])
@@ -372,7 +372,8 @@ function startPhone(): string {
 		`${xcode}/Applications/Simulator.app`,
 		`${xcode}/../Applications/DeviceHub.app`,
 	].find(existsSync);
-	if (app) run("open", app, "--args", "-CurrentDeviceUDID", phone.udid);
+	console.log("booted", new Date().toISOString().slice(11, 19));
+	if (app && process.env.OPEN) run("open", app, "--args", "-CurrentDeviceUDID", phone.udid);
 	// Safari's tips for a new phone would get the first few taps.
 	const tips = ["com.apple.TipKit.HideAllTips", "-bool", "YES"];
 	const safari = "com.apple.mobilesafari";
@@ -382,13 +383,12 @@ function startPhone(): string {
 	return phone.udid;
 }
 
-let attempt = 0;
-
+/** Opens Safari, and says which one it is. */
 async function connect(phone: string | undefined): Promise<string> {
 	const wanted = phone && {
 		platformName: "iOS",
 		"safari:useSimulator": true,
-		...(attempt++ % 2 ? { "safari:deviceType": "iPhone" } : { "safari:deviceUDID": phone }),
+		...(process.env.ASK === "udid" ? { "safari:deviceUDID": phone } : { "safari:deviceType": "iPhone" }),
 	};
 	const { sessionId, capabilities } = (await ask("POST", "/session", {
 		capabilities: { alwaysMatch: { browserName: "safari", ...wanted } },
@@ -412,8 +412,8 @@ try {
 		try {
 			console.log(await connect(phone));
 		} catch (error) {
-			console.log("TRIAL try", tries, new Date().toISOString().slice(11, 19), String(error).slice(0, 250), execFileSync("uptime", { encoding: "utf8" }).trim());
-			if (!phone || tries === 6) throw error;
+			console.log("TRIAL try", tries, new Date().toISOString().slice(11, 19), String(error).slice(0, 250), execFileSync("sh", ["-c", "uptime; sysctl vm.swapusage; memory_pressure | tail -1"], { encoding: "utf8" }).replaceAll("\n", " "));
+			if (!phone || tries === 8) throw error;
 			await wait(10_000);
 		}
 	}

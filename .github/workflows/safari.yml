@@ -21,13 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # From Safari 27, input() can wait on any page. In 26, it says it can't.
-          - name: iPhone with iOS 27
-            on: xcode-27
-            options: --iphone
-          - name: iPhone with iOS 26
-            on: macos-26
-            options: --iphone
+          - { name: A, on: xcode-27, options: --iphone, xcode: "27.2", ios: iOS-27-2, open: "1", ask: udid }
+          - { name: B, on: xcode-27, options: --iphone, xcode: "27.1", ios: iOS-27-0, open: "", ask: type }
+          - { name: C, on: xcode-27, options: --iphone, xcode: "27.2", ios: iOS-27-2, open: "", ask: type }
+          - { name: D, on: macos-26, options: --iphone, xcode: "26.6", ios: iOS-26-5, open: "1", ask: udid }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,4 +33,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: sudo safaridriver --enable
+      - run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
       - run: npm run test:safari -- ${{ matrix.options }}
+        timeout-minutes: 11
+        env:
+          IOS: ${{ matrix.ios }}
+          OPEN: ${{ matrix.open }}
+          ASK: ${{ matrix.ask }}
