@@ -382,12 +382,13 @@ function startPhone(): string {
 	return phone.udid;
 }
 
-/** Opens Safari, and says which one it is. */
+let attempt = 0;
+
 async function connect(phone: string | undefined): Promise<string> {
 	const wanted = phone && {
 		platformName: "iOS",
 		"safari:useSimulator": true,
-		"safari:deviceUDID": phone,
+		...(attempt++ % 2 ? { "safari:deviceType": "iPhone" } : { "safari:deviceUDID": phone }),
 	};
 	const { sessionId, capabilities } = (await ask("POST", "/session", {
 		capabilities: { alwaysMatch: { browserName: "safari", ...wanted } },
@@ -404,11 +405,18 @@ try {
 		[path.join(root, "scripts/serve.ts")],
 		`${SITE}/dist/callie.js`,
 	);
-	const phone = onPhone ? startPhone() : undefined;
 	await start("safaridriver", ["-p", "4445"], `${DRIVER}/status`);
-	// A phone that has only just started can miss the first try.
-	const first = connect(phone);
-	console.log(await (phone ? first.catch(() => connect(phone)) : first));
+	const phone = onPhone ? startPhone() : undefined;
+	// A phone that has only just started can take a few tries.
+	for (let tries = 1; !session; tries++) {
+		try {
+			console.log(await connect(phone));
+		} catch (error) {
+			console.log("TRIAL try", tries, new Date().toISOString().slice(11, 19), String(error).slice(0, 250), execFileSync("uptime", { encoding: "utf8" }).trim());
+			if (!phone || tries === 6) throw error;
+			await wait(10_000);
+		}
+	}
 	for (const [name, test] of Object.entries(tests)) {
 		const from = Date.now();
 		try {

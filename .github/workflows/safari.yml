@@ -25,6 +25,9 @@ jobs:
           - name: iPhone with iOS 27
             on: xcode-27
             options: --iphone
+          - name: iPhone with iOS 26
+            on: macos-26
+            options: --iphone
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
